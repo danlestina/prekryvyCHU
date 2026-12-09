@@ -1,5 +1,5 @@
 # Jediny autoritativni identifikator release; historicke verze patri do CHANGELOG.
-VERZE <- "0.6.5.15"
+VERZE <- "0.6.5.16"
 verze_gitu <- function(koren) {
   env_sha <- Sys.getenv("GITHUB_SHA", unset="")
   if (grepl("^[a-fA-F0-9]{40}$", env_sha)) return(substr(tolower(env_sha), 1L, 12L))

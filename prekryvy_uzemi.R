@@ -1218,7 +1218,8 @@ presahy_mimo_cr <- function(vrstvy, cr_maska) {
 # Vecna pusobnost AOPK, BEZ pojmenovani RP. Pri geo-discrepanci
 # CHKO vs RP se musi vycislit cela mezera, nikoliv pouze jeji nahodny
 # prunik s desetikusovym testovacim vyberem.
-maska_pusobnosti_aopk <- function(mzchu, vzchu, op_mzchu, ujezdy) {
+maska_pusobnosti_aopk <- function(mzchu, vzchu, op_mzchu, ujezdy,
+                                  kontrola_povinnych_kodu=TRUE) {
   if (is.null(mzchu) || is.null(vzchu) || is.null(op_mzchu))
     stop("DIAGNOSTIKA RP: chybi povinne podklady MZCHU / VZCHU / OP MZCHU")
   kc <- column(names(mzchu), c("KAT", "KATEGORIE"))
@@ -1241,7 +1242,9 @@ maska_pusobnosti_aopk <- function(mzchu, vzchu, op_mzchu, ujezdy) {
     stop("DIAGNOSTIKA RP: chybi NPR/NPP nebo CHKO")
   # Povinne uplne vrstvy musi obsahovat vsechny 4 NP a obe specialni CHKO.
   # Pokud se evidence/kody zmeni, nesmime rozdil interpretovat jako MEZERA_RP.
-  if (!synthetic_data) {
+  # Jen vnitrni geometricky AUTOTEST pouziva fiktivni kody a explicitne
+  # vypina kontrolu uplnosti. Produkcni volani ponechava vychozi TRUE.
+  if (!synthetic_data && isTRUE(kontrola_povinnych_kodu)) {
     np_kody <- unique(oop_kody(vzchu[toupper(trimws(vzchu[[nc]])) == "NP",,drop=FALSE]))
     chko_kody <- unique(oop_kody(b))
     if (!all(names(SPRAVY_NP_DLE_USOP) %in% np_kody) ||
@@ -1703,7 +1706,21 @@ if (self_test_geometrie) {
       geometry = sf::st_sfc(obdelnik(10,0,12,2), crs=5514))
     test_vu <- sf::st_sf(
       KOD = "VU_TEST", geometry = sf::st_sfc(obdelnik(0,0,1,10), crs=5514))
-    test_maska <- maska_pusobnosti_aopk(test_mzchu, test_vzchu, test_op, test_vu)
+    # Fiktivni polygony nesou NP_TEST/CHKO_TEST, ne kody realnych NP/CHKO.
+    # VYLUČNĚ zde vypiname kontrolu uplnosti statni evidence; prostorova
+    # pravidla a geometrie zustavaji totozna s produkcnim vypoctem.
+    test_maska <- maska_pusobnosti_aopk(test_mzchu, test_vzchu, test_op,
+                                        test_vu, kontrola_povinnych_kodu=FALSE)
+    # Pojistka nesmi zmizet: standardni volani se stejnymi NEUPLNYMI
+    # fiktivnimi vrstvami musi SKONCIT CHYBOU. Nekontroluje se geometrie,
+    # jen povinna uplnost evidence NP a specialnich CHKO.
+    chybi_povinne <- tryCatch({
+      maska_pusobnosti_aopk(test_mzchu, test_vzchu, test_op, test_vu)
+      NULL
+    }, error=function(e) e)
+    stopifnot(inherits(chybi_povinne, "error"),
+              grepl("DIAGNOSTIKA RP: chybi nektery z NP", conditionMessage(chybi_povinne),
+                    fixed=TRUE))
     # Z CHKO 100 m2 + OP NPR 4 m2 odecteme NP 20 m2,
     # OP NP 10 m2 a ujezd 10 m2. NPR a NPP jsou uvnitr CHKO.
     stopifnot(inherits(test_maska, "sfc"),

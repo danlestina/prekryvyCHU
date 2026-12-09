@@ -1,3 +1,10 @@
+## v0.6.5.16 – oprava geometrického autotestu 7/10 (9. 12. 2026)
+
+- Opraven falešný pád GitHub Actions v autotestu `7/10`: fiktivní polygony s kódy `NP_TEST` a `CHKO_TEST` vyvolávaly kontrolu úplnosti **reálné** celostátní evidence (čtyři NP a dvě zvláštní CHKO), kterou z principu nemohly splnit.
+- Pouze tento interní syntetický test explicitně vypíná kontrolu úplnosti kódů. Produkční volání `maska_pusobnosti_aopk()` a diagnostika ji nadále vyžadují; při neúplných skutečných vrstvách zůstává zastavení výpočtu povinné.
+- Doplněna negativní regresní kontrola: stejné neúplné fiktivní vrstvy **musí** při standardním produkčním volání vyvolat chybu. Výpočet OOP, podklady, algoritmus RP, web a XLSX zůstávají beze změny.
+- Plný běh v GitHub Actions a geometrický autotest musí být po nasazení znovu ověřeny; v prostředí přípravy balíčku není nainstalovaný R.
+
 ## v0.6.5.15 – územní obvody RP AOPK na celé ČR (9. 12. 2026)
 
 - **Věcná oprava v0.6.5.14:** územní příslušnost RP AOPK není totožná s působností AOPK jako OOP. Celé územní obvody RP se nově protínají s každým cílovým územím **nezávisle na modelu OOP**; včetně NP, OP NP, vojenských újezdů a území, kde OOP vykonává krajský úřad.
