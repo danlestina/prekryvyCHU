@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # ============================================================================
-# PREKRYVY CHRANENYCH UZEMI — v0.6.3, 11. 11. 2026
+# PREKRYVY CHRANENYCH UZEMI — verze viz lib/verze.R
 # ============================================================================
 # CO PROGRAM DELA (PRO CLOVEKA, KTERY R BEZNE NEPOUZIVA):
 # 1) Nacte GIS polygony MZCHU, NP, CHKO, EVL, PO, smluvnich uzemi a voj. ujezdu.
@@ -28,6 +28,22 @@
 # Licence MIT; zdroje geodat a podminky pripisovani viz README.
 # ============================================================================
 
+# Cesta ke zdrojovym souborum je odvozena od umisteni R skriptu,
+# NE od aktualniho pracovniho adresare. Relativni VYSTUPY zustavaji v getwd().
+file_argument <- grep("^--file=", commandArgs(trailingOnly=FALSE), value=TRUE)
+koren_kodu <- if (length(file_argument))
+  dirname(normalizePath(sub("^--file=", "", file_argument[1L]), mustWork=TRUE)) else getwd()
+# R v prostredi C/POSIX bez UTF-8 nesmi tiše ztratit diakritiku v nazvech.
+if (Sys.getlocale("LC_CTYPE") %in% c("C", "POSIX")) {
+  novy_locale <- suppressWarnings(Sys.setlocale("LC_CTYPE", "C.UTF-8"))
+  if (is.na(novy_locale) || !nzchar(novy_locale))
+    stop("Pro bezpecne ceske nazvy je nutne UTF-8 locale (napr. LC_ALL=C.UTF-8).")
+}
+source(file.path(koren_kodu,"lib","verze.R"), local=FALSE, encoding="UTF-8")
+source(file.path(koren_kodu,"lib","pusobnost_oop.R"), local=FALSE, encoding="UTF-8")
+source(file.path(koren_kodu,"lib","rp_aopk_prehled.R"), local=FALSE, encoding="UTF-8")
+GIT_HASH <- verze_gitu(koren_kodu)
+CAS_VYPOCTU <- format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")
 # Pri startu R stahne do pameti potrebne balicky ("library").
 # suppressPackageStartupMessages pouze skryva jejich uvodni hlaseni;
 # nema zadny vliv na hodnoty dat ani vypocty.
@@ -105,10 +121,15 @@ popis_sloupce <- function(nm) {
     klic="Jedinečný identifikátor území (kategorie a kód)",
     kategorie="Kategorie chráněného území",
     podkategorie="Podkategorie chráněného území",
-    kod="Evidenční kód území v ÚSOP",
+    kod="Kód a odkaz ÚSOP",
     nazev="Název chráněného území",
     id_isop="Interní identifikátor ISOP",
     url_usop="Odkaz na evidenční kartu území v DR ÚSOP",
+    prekryv_url_usop="Odkaz DR ÚSOP pro jednotlivé překrývající se území",
+    prekryv_ha="Plocha jednotlivého překryvu (ha)",
+    prekryv_nazev="Název překrývajícího se území a odkaz DR ÚSOP",
+    prekryv_kod="Kód ÚSOP překrývajícího se území",
+    prekryv_kategorie="Kategorie překrývajícího se území",
     plocha_m2="Plocha území nebo průniku (m²)",
     plocha_ha="Plocha území nebo průniku (ha)",
     plocha_km2="Plocha území nebo průniku (km²)",
@@ -155,10 +176,14 @@ popis_sloupce <- function(nm) {
     plocha_m2="Plocha území nebo průniku (m²)",
     vrstva_gpkg="Název odpovídající vrstvy v interním GeoPackage")
   if (nm %in% names(zaklad)) return(unname(zaklad[[nm]]))
+  if (identical(nm,'RP_AOPK_pocet')) return('Počet územních obvodů RP AOPK zasahujících do území')
+  if (identical(nm,'RP_AOPK_prekryv_ha')) return('Plocha překryvu s územními obvody RP AOPK celkem (ha)')
+  if (identical(nm,'RP_AOPK_prekryv_pct')) return('Podíl území v územních obvodech RP AOPK (%)')
+  if (grepl('^RP_AOPK_nazvy_a_plochy',nm)) return(paste0('Územně příslušná RP AOPK a plochy',if(grepl('_[0-9]+$',nm)) paste0(' (pokračování ',sub('^.*_([0-9]+)$','\\1',nm),')') else ''))
   if (grepl("^vsechny_prekryvy",nm)) return("Nezkrácený seznam všech překrývajících se území [pokračování při dlouhém textu]")
   if (grepl("_pocet$",nm)) return(paste0(sub("_pocet$","",nm)," – počet překrývajících se území"))
   if (grepl("_prekryv_pct$",nm)) return(paste0(sub("_prekryv_pct$","",nm)," – podíl území pokrytý překryvy (%)"))
-  if (grepl("_prekryv_ha$",nm)) return(paste0(sub("_prekryv_ha$","",nm)," – plocha sjednocených překryvů (ha)"))
+  if (grepl("_prekryv_ha$",nm)) return(paste0("Plocha překryvu s ",sub("_prekryv_ha$","",nm)," celkem (ha)"))
   if (grepl("_nazvy_a_plochy",nm)) return(paste0(sub("_nazvy_a_plochy.*$","",nm)," – názvy překrytých území a jejich plochy",if(grepl("_[0-9]+$",nm)) paste0(" (pokračování ",sub("^.*_([0-9]+)$","\\1",nm),")") else ""))
   if (nm == "pocet_fragmentu") return("Počet samostatných polygonových fragmentů geometrické chyby")
   if (nm == "celkova_plocha_fragmentu_m2") return("Celková plocha fragmentů daného území a typu chyby (m²)")
@@ -178,14 +203,14 @@ popisne_hlavicky <- function(df) {
 if (bool("help", "false")) {
   cat(paste(
     "Pouziti: Rscript prekryvy_uzemi.R [--test=true] [--sample-n=10]",
-    "[--seed=20261030] [--oop=true] [--out=prekryvy_v057.xlsx]",
+    "[--seed=20261030] [--oop=true] [--out=prekryvy_aktualni.xlsx]",
     "[--mode=both|public|diagnostic] # verejny vypocet / interni diagnostika",
     "[--diagnostic-dir=diagnostika] [--diagnostic-min-area-m2=0.01]",
     "[--site-dir=site] # verejna webova stranka pro GitHub Pages",
     "[--drusop=true --drusop-file=drusop_oop.txt --drusop-export-date=YYYY-MM-DD]",
     "[--self-test-drusop=true] # pouze test parseru, bez internetu",
     "[--categories=NPR,NPP,PR,PP,EVL,PO,CHKO,NP,OP_NPR,OP_NPP,OP_PR,OP_PP,OP_NP,SCHU,VOJ_UJEZD]",
-    "[--op-mzchu=true] [--op-vzchu=false] [--min-area-m2=1]",
+    "[--op-vzchu=false] [--min-area-m2=1]",
     "[--max-rp-gap-m2=10000] [--max-rp-gap-pct=0.01]",
     "[--cache=true] [--refresh=false] [--cache-dir=cache] [--offline=false]",
     "[--oop-kraje=... --data-ujezdy=...] # moznost mistniho GPKG/SHP",
@@ -210,14 +235,14 @@ if (!mode %in% c("both", "public", "diagnostic"))
   stop("--mode musi byt both, public nebo diagnostic")
 diagnostic_dir <- arg("diagnostic_dir", "diagnostika")
 # Zabezpeceni proti docasnym zamkum Nextcloud / Windows
-source("lib/bezpecny_zapis.R", local=FALSE, encoding="UTF-8")
+source(file.path(koren_kodu,"lib","bezpecny_zapis.R"), local=FALSE, encoding="UTF-8")
 if (mode != "public") diag_mkdir(diagnostic_dir)
 site_dir <- arg("site_dir", "site")
 diagnostic_min_area <- as.numeric(arg("diagnostic_min_area_m2", "0.01"))
 if (!is.finite(diagnostic_min_area) || diagnostic_min_area < 0)
   stop("--diagnostic-min-area-m2 musi byt nezaporne cislo")
-# Maximalni pripustny nepriradeny ZBYTEK pouze v masce pusobnosti RP.
-# Hodnoty nejsou libovolnou toleranci pro vypadek dat: vetsi vada
+# Maximalni pripustny nepriradeny ZBYTEK: v OOP masce i mezi celymi
+# obvody RP AOPK a cilovym uzemim. Vetsi vada
 # znamena STOP a zadny publikovany vysledek.
 max_rp_gap_m2 <- as.numeric(arg("max_rp_gap_m2", "10000"))
 max_rp_gap_pct <- as.numeric(arg("max_rp_gap_pct", "0.01"))
@@ -234,8 +259,10 @@ compute_oop <- bool("oop", "true") && mode != "diagnostic"
 query_drusop <- bool("drusop", "false") && mode != "public"
 if (mode == "public" && bool("drusop", "false")) message("DRUSOP: v rezimu public se kontrola neprovadi (interni diagnostika).")
 self_test_drusop <- bool("self_test_drusop", "false")
-drusop_max <- as.integer(arg("drusop_max", "100"))
-drusop_cache_days <- as.numeric(arg("drusop_cache_days", "30"))
+# Tyto historicke prepinace nic nemenily: neakceptujeme je potichu.
+nepodporovane <- intersect(names(opt), c("op_mzchu", "drusop_max", "drusop_cache_days"))
+if (length(nepodporovane)) stop("Neucinne a zrusene prepinace: ",
+  paste(paste0("--", gsub("_","-",nepodporovane)), collapse=", "))
 # Pokud do pracovni slozky (getwd()) ulozite drusop_oop.txt, skript
 # jej uprednostni pred starym zpusobem s 5 soubory jednotlivych evidenci.
 # --drusop-file=... umozni predat jinou cestu (bez kopirovani souboru).
@@ -249,9 +276,6 @@ if (drusop_export_date == "NEZJISTENO" && nzchar(drusop_file) && file.exists(dru
   drusop_export_date <- format(file.info(drusop_file)$mtime, "%Y-%m-%d")
 if (drusop_export_date != "NEZJISTENO" && !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", drusop_export_date))
   stop("--drusop-export-date musi byt YYYY-MM-DD")
-if (is.na(drusop_max) || drusop_max < 0L || !is.finite(drusop_cache_days) || drusop_cache_days < 0)
-  stop("Parametry --drusop-max a --drusop-cache-days musi byt nezaporne")
-include_op_mzchu <- bool("op_mzchu", "true")
 include_op_vzchu <- bool("op_vzchu", "false")
 use_cache <- bool("cache", "true")
 refresh <- bool("refresh", "false")
@@ -293,7 +317,10 @@ outfile <- arg("out", "prekryvy_aktualni.xlsx")
 # mezery a mala/velka pismena. "Název_RP" a "nazev rp" se tak shodují.
 # Nepouziva se k uprave nazvu, ktere se ukladaji do Excelu.
 norm <- function(s) {
-  s <- iconv(as.character(s), from = "", to = "ASCII//TRANSLIT", sub = "")
+  raw <- enc2utf8(as.character(s))
+  s <- iconv(raw, from = "UTF-8", to = "ASCII//TRANSLIT", sub = NA_character_)
+  if (anyNA(s)) stop("Nepodarilo se bezpecne normalizovat diakritiku v nazvu: ",
+                      paste(raw[is.na(s)], collapse="; "))
   toupper(gsub("[^A-Za-z0-9]", "", s))
 }
 # Ruzni poskytovatele pouzivaji pro stejny udaj ruzne nazvy sloupcu.
@@ -1212,6 +1239,15 @@ maska_pusobnosti_aopk <- function(mzchu, vzchu, op_mzchu, ujezdy) {
   }
   if (!nrow(a) || !nrow(b))
     stop("DIAGNOSTIKA RP: chybi NPR/NPP nebo CHKO")
+  # Povinne uplne vrstvy musi obsahovat vsechny 4 NP a obe specialni CHKO.
+  # Pokud se evidence/kody zmeni, nesmime rozdil interpretovat jako MEZERA_RP.
+  if (!synthetic_data) {
+    np_kody <- unique(oop_kody(vzchu[toupper(trimws(vzchu[[nc]])) == "NP",,drop=FALSE]))
+    chko_kody <- unique(oop_kody(b))
+    if (!all(names(SPRAVY_NP_DLE_USOP) %in% np_kody) ||
+        !all(names(SPRAVY_CHKO_DLE_USOP) %in% chko_kody))
+      stop("DIAGNOSTIKA RP: chybi nektery z NP nebo specialnich CHKO podle kodu USOP")
+  }
   # Pozor: pouze na ochrannou masku AOPK, pro NP/specialni CHKO
   # plati dalsi kompetencni priorita, kterou resi provozni OOP model.
   geom <- base::c(sf::st_geometry(a), sf::st_geometry(b))
@@ -1223,12 +1259,17 @@ maska_pusobnosti_aopk <- function(mzchu, vzchu, op_mzchu, ujezdy) {
   # AOPK zde nevykonava prioritu pred vojenskym ujezdem ani spravou NP.
   # Proto tyto plochy z diagnosticke masky ODECTEME. Jinak by chybejici
   # RP v NP/CHKO Sumava ci Labske piskovce vznikaly jako FALSE POSITIVE.
-  kategorie_vzchu <- toupper(trimws(as.character(vzchu[[nc]])))
-  nazvy_vzchu <- column(names(vzchu), c("NAZEV", "NAME"))
-  spec <- kategorie_vzchu == "CHKO" & grepl("SUMAV|LABSKEPISKOVCE", norm(vzchu[[nazvy_vzchu]]))
-  bez_aopk <- vzchu[kategorie_vzchu == "NP" | spec, , drop=FALSE]
+  kategorie_vzchu <- oop_kategorie(vzchu)
+  bez_aopk <- vzchu[kategorie_vzchu == "NP", , drop=FALSE]
+  special <- oop_specialni_chko(vzchu)
+  vazby_op <- oop_op_np(vzchu, synteticka=synthetic_data)
   vyjimky <- list()
   if (nrow(bez_aopk)) vyjimky[[length(vyjimky)+1L]] <- sf::st_geometry(bez_aopk)
+  if (!is.null(special) && nrow(special)) vyjimky[[length(vyjimky)+1L]] <- sf::st_geometry(special)
+  # DULEZITE: OP NP je v provoznim modelu pod spravou NP; diagnostika
+  # proto musi VYLUCIT STEJNE POLYGONY, jinak hlasi falesne MEZERA_RP.
+  if (!is.null(vazby_op$op) && nrow(vazby_op$op))
+    vyjimky[[length(vyjimky)+1L]] <- sf::st_geometry(vazby_op$op)
   if (!is.null(ujezdy) && nrow(ujezdy))
     vyjimky[[length(vyjimky)+1L]] <- sf::st_geometry(ujezdy)
   if (length(vyjimky)) {
@@ -1648,23 +1689,25 @@ if (self_test_geometrie) {
   # Nyni musi vypocet projit i tehdy, kdyz jsou OBE vyjimky neprázdné.
   over_test("7/10: maska pusobnosti AOPK a vylouceni NP i voj. ujezdu", {
     test_mzchu <- sf::st_sf(
-      KOD = c("NPR_TEST", "NPP_TEST"), KAT = c("NPR", "NPP"),
-      NAZEV = c("NPR Test", "NPP Test"),
-      geometry = sf::st_sfc(obdelnik(1,1,2,2), obdelnik(3,1,4,2), crs=5514))
+      KOD = c("NPR_TEST", "NPP_TEST", "NPR_V_OP_NP"), KAT = c("NPR", "NPP", "NPR"),
+      NAZEV = c("NPR Test", "NPP Test", "NPR Uvnitr OP NP"),
+      geometry = sf::st_sfc(obdelnik(1,1,2,2), obdelnik(3,1,4,2),
+                             obdelnik(8.2,1,8.4,2), crs=5514))
     test_vzchu <- sf::st_sf(
-      KOD = c("CHKO_TEST", "NP_TEST"), KAT = c("CHKO", "NP"),
-      NAZEV = c("CHKO Test", "NP Test"),
-      geometry = sf::st_sfc(obdelnik(0,0,10,10), obdelnik(6,0,8,10), crs=5514))
+      KOD = c("CHKO_TEST", "NP_TEST", "NP_TEST"), KAT = c("CHKO", "NP", "OP"),
+      NAZEV = c("CHKO Test", "NP Test", "OP NP Test"),
+      geometry = sf::st_sfc(obdelnik(0,0,10,10), obdelnik(6,0,8,10),
+                             obdelnik(8,0,9,10), crs=5514))
     test_op <- sf::st_sf(
       KOD = "OP_TEST", KAT_ZCHU = "NPR",
       geometry = sf::st_sfc(obdelnik(10,0,12,2), crs=5514))
     test_vu <- sf::st_sf(
       KOD = "VU_TEST", geometry = sf::st_sfc(obdelnik(0,0,1,10), crs=5514))
     test_maska <- maska_pusobnosti_aopk(test_mzchu, test_vzchu, test_op, test_vu)
-    # Z CHKO 100 m2 + OP 4 m2 odecteme NP 20 m2 a ujezd 10 m2.
-    # NPR a NPP jsou uvnitr CHKO; nezvetsuji celkovou plochu.
+    # Z CHKO 100 m2 + OP NPR 4 m2 odecteme NP 20 m2,
+    # OP NP 10 m2 a ujezd 10 m2. NPR a NPP jsou uvnitr CHKO.
     stopifnot(inherits(test_maska, "sfc"),
-              abs(sum(as.numeric(sf::st_area(test_maska))) - 74) < 1e-7)
+              abs(sum(as.numeric(sf::st_area(test_maska))) - 64) < 1e-7)
   })
   over_test("8/10: nativni Esri JSON v EPSG:5514 a odmítnuti spatneho CRS", {
     # Fiktivni obdelnik v ceskych S-JTSK souradnicich: 10 x 10 m.
@@ -1730,10 +1773,7 @@ if (self_test_geometrie) {
 # evidenci; k tomu slouzi separatni zdokumentovany modul v lib/.
 # Bez publikovaneho exportniho API neni bezpecne odhadovat dynamicke PHP POST.
 if (self_test_drusop) {
-  file_arg <- grep("^--file=",commandArgs(trailingOnly=FALSE),value=TRUE)
-  root <- if (length(file_arg)) dirname(normalizePath(sub("^--file=","",file_arg[1]),
-               winslash="/",mustWork=TRUE)) else getwd()
-  source(file.path(root,"tests","overeni_exportu_v058.R"),local=FALSE,
+  source(file.path(koren_kodu,"tests","overeni_exportu_v058.R"),local=FALSE,
          encoding="UTF-8")
   quit(save="no",status=0L)
 }
@@ -1828,8 +1868,9 @@ raw_diag <- if (mode != "public") list(
   VOJ_UJEZD=ujezdy_raw) else NULL
 # Pro interní porovnani RP potrebujeme stejnou OVERENOU zdrojovou vrstvu
 # jako pro OOP. Pri --mode=both se stahne jen JEDNOU.
-rp_src_original <- if (mode != "public" || compute_oop)
-  load_layer("oop_rp", LAYER_IDS[["RP"]]) else NULL
+# UZEMNI OBVODY RP se pouzivaji pro KAZDY verejny vystup, nezavisle na
+# --oop: do RP patri i cele NP, vojenske ujezdy a oblasti pusobnosti KU.
+rp_src_original <- load_layer("oop_rp", LAYER_IDS[["RP"]])
 # Puvodni hranice RP mohou mit presah mimo CR stejne jako kterakoliv jina vrstva.
 if (mode != "public") raw_diag$RP <- rp_src_original
 
@@ -1852,6 +1893,9 @@ evl_raw <- orez_podle_cr(evl_raw, "EVL", maska_cr)
 po_raw <- orez_podle_cr(po_raw, "PO", maska_cr)
 op_mzchu_raw <- orez_podle_cr(op_mzchu_raw, "OP_MZCHU", maska_cr)
 ujezdy_raw <- orez_podle_cr(ujezdy_raw, "VOJ_UJEZD", maska_cr)
+# Stejna zdrojova geometrie RP pro samostatne UZEMNI OBVODY i pro OOP.
+# Neodecitame z ni zadne pravni masky OOP.
+rp_obvody_raw <- orez_podle_cr(rp_src_original, "UZEMNI_OBVODY_RP", maska_cr)
 
 # INTERNE: priprava diagnozy V CELEM ROZSAHU, nezavisle na 10 testech.
 # Puvodni geometrii chyby vidime v GPKG. Nevyrabime ani neopravujeme OOP.
@@ -1993,6 +2037,8 @@ for (i in seq_len(nrow(base))) {
       prekryv_klic = reference$klic[j], prekryv_kod = reference$kod[j],
       prekryv_id_isop = reference$id_isop[j], prekryv_kategorie = reference$kategorie[j],
       prekryv_podkategorie = reference$podkategorie[j], prekryv_nazev = reference$nazev[j],
+      # URL patří konkrétnímu referenčnímu polygonu, ne území v řádku.
+      prekryv_url_usop = reference$url_usop[j],
       prekryv_m2 = m2, prekryv_km2 = m2 / 1e6,
       prekryv_pct = 100 * m2 / base_area[[base$klic[i]]],
       stringsAsFactors = FALSE)
@@ -2010,7 +2056,10 @@ for (i in seq_len(nrow(base))) {
     presnost <- "STANDARDNI_GEOMETRICKY_VYPOCET"
     if (length(group)) {
       geoms <- do.call(base::c, unname(group))
-      union <- suppressWarnings(sf::st_union(geoms))
+      # Je-li prunik pouze jeden, jeho geometricke sjednoceni je on sam.
+      # Pouzit STANOVENOU plochu konkretniho pruniku, ne opakovany st_union,
+      # aby detail a souhrn netrpely numerickou odchylkou GEOS.
+      union <- if (length(group)==1L) geoms else suppressWarnings(sf::st_union(geoms))
       coverage <- sum(as.numeric(sf::st_area(union)))
       if (!is.finite(coverage)) stop("Neplatna plocha unie: ", base$klic[i], ", ", cat)
       # Skutecne vypoctenou plochu NESMIME tiše upravit pri vaznem nesouladu.
@@ -2055,7 +2104,7 @@ empty_detail <- data.frame(klic = character(), kod = character(), id_isop = char
   kategorie = character(), podkategorie = character(), nazev = character(),
   prekryv_klic = character(), prekryv_kod = character(), prekryv_id_isop = character(),
   prekryv_kategorie = character(), prekryv_podkategorie = character(),
-  prekryv_nazev = character(), prekryv_m2 = numeric(),
+  prekryv_nazev = character(), prekryv_url_usop = character(), prekryv_m2 = numeric(),
   prekryv_km2 = numeric(), prekryv_pct = numeric())
 detail <- if (length(details)) dplyr::bind_rows(details) else empty_detail
 summary <- dplyr::bind_rows(sums)
@@ -2077,24 +2126,8 @@ if (nrow(summary)) {
       stop("ROZPOR UNIE A INDIVIDUALNICH PRUNIKU: ",z$klic,", ",z$prekryv_kategorie)
   }
 }
-# VYSTUPNI ZAOKROUHLOVANI v0.6.5: 4 platne cislice, ale nikdy
-# nezaokrouhlovat na desitky/stovky (nejhrubeji na cela cisla).
-# Priklady: 1111111.111 -> 1111111; 1.111111 -> 1.111;
-# 0.000011111111 -> 0.00001111; 11.111111 -> 11.11.
-# ZASADNI: pouze vystupni hodnoty; vypocet geometrie zustava v double.
-# Nulove hodnoty a cela cisla neskryvaji desetinna mista.
-format_4platne <- function(v) {
-  if (!is.finite(v)) return(NA_character_)
-  if (v == 0) return("0")
-  desetinna <- max(0L, as.integer(3 - floor(log10(abs(v)))))
-  # formatC("f") nepouzije vedecky zapis ani pro male hodnoty.
-  # Pro soucasne vstupy se pocet mist vejde do standardni numericke presnosti.
-  y <- formatC(v, format="f", digits=desetinna, decimal.mark=".")
-  if (desetinna > 0L) y <- sub("\\.?0+$", "", y)
-  y
-}
-format_ha <- function(m2) format_4platne(as.numeric(m2)/10000)
-format_pct <- function(x) format_4platne(as.numeric(x))
+# Formátovací funkce jsou fyzicky v jediném souboru, který zdílí i regresní test.
+source(file.path(koren_kodu, "lib", "formatovani_cisel.R"),local=FALSE,encoding="UTF-8")
 # Excel ma tvrdy limit 32767 znaku na bunku. Nic nekratime:
 # seznam delime na cele zaznamy do navazujicich sloupcu *_2, *_3.
 rozdel_seznam <- function(values, max_chars=30000L) {
@@ -2122,14 +2155,15 @@ pridej_seznam <- function(tbl, name, mapping) {
 # Jedna radka za kazde vybrane uzemi, s kategoriemi V PRESNEM PORADI.
 wide <- sf::st_drop_geometry(base) |>
   dplyr::select(klic, kategorie, nazev, kod, id_isop, url_usop) |>
-  dplyr::mutate(plocha_ha = as.numeric(gsub(" ", "", vapply(unname(base_area[klic]), format_ha, character(1)), fixed=TRUE)))
+  dplyr::mutate(plocha_ha = as.numeric(base_area[klic]) / 10000)
 # Kompletní soupis vsech individualnich pruniku, vcetne OP.
 all_map <- list()
 for (i in seq_len(nrow(base))) {
   key <- base$klic[i]
   d <- detail[detail$klic == key, , drop=FALSE]
-  all_map[[key]] <- if (nrow(d)) sprintf("%s %s (%s ha)", d$prekryv_kategorie,
-      d$prekryv_nazev, vapply(d$prekryv_m2,format_ha,character(1))) else character()
+  all_map[[key]] <- if (nrow(d)) sprintf("%s %s (%s ha; %s %%)", d$prekryv_kategorie,
+      d$prekryv_nazev, vapply(d$prekryv_m2,format_ha,character(1)),
+      vapply(d$prekryv_pct,format_pct,character(1))) else character()
 }
 wide$pocet_prekryvu <- as.integer(tabulate(match(detail$klic, wide$klic), nbins=nrow(wide)))
 wide <- pridej_seznam(wide,"vsechny_prekryvy",all_map)
@@ -2141,16 +2175,19 @@ for (cat in reference_cats) {
   wide[[paste0(cat,"_pocet")]] <- as.integer(cat_counts)
   map_cat <- lapply(wide$klic,function(key) {
     d <- dc[dc$klic==key,,drop=FALSE]
-    if (nrow(d)) sprintf("%s (%s ha)",d$prekryv_nazev,
-                      vapply(d$prekryv_m2,format_ha,character(1))) else character()
+    if (nrow(d)) sprintf("%s (%s ha; %s %%)",d$prekryv_nazev,
+                      vapply(d$prekryv_m2,format_ha,character(1)),
+                      vapply(d$prekryv_pct,format_pct,character(1))) else character()
   })
   names(map_cat) <- wide$klic
   wide <- pridej_seznam(wide,paste0(cat,"_nazvy_a_plochy"),map_cat)
   sc <- summary[summary$prekryv_kategorie==cat,,drop=FALSE]
   mm <- match(wide$klic,sc$klic)
   if (anyNA(mm)) stop("V souhrnu chybi kategorie: ", cat)
-  wide[[paste0(cat,"_prekryv_ha")]] <- as.numeric(gsub(" ", "", vapply(sc$plocha_m2[mm],format_ha,character(1)), fixed=TRUE))
-  wide[[paste0(cat,"_prekryv_pct")]] <- as.numeric(vapply(sc$podil_pct[mm],format_pct,character(1)))
+  # Ve vypoctovem datovem modelu ponechat PLNE PRESNE numericke hodnoty.
+  # Na 4 platne cislice je zaokrouhli az vystupni hranice (write_sheet/JSON).
+  wide[[paste0(cat,"_prekryv_ha")]] <- as.numeric(sc$plocha_m2[mm]) / 10000
+  wide[[paste0(cat,"_prekryv_pct")]] <- as.numeric(sc$podil_pct[mm])
   if (any(sc$pocet_uzemi[mm] != as.integer(cat_counts)))
     stop("ROZPOR poctu mezi detaily a souhrnem v kategorii: ", cat)
 }
@@ -2178,8 +2215,7 @@ oopc <- data.frame(klic = character(), kod = character(), kategorie = character(
 # I pri --oop=false zustane tabulka s hlavickou.
 oop_korekce <- list()
 if (compute_oop) {
-  rp_src <- rp_src_original
-  rp_src <- orez_podle_cr(rp_src, "OOP_RP", maska_cr)
+  rp_src <- rp_obvody_raw
   # Kraje jsou uz nactene, overene a spojene do masky CR ve FAZI 1.
   # NEMA SMYSL je stahovat nebo sestavovat podruhe.
   # Pro OOP byly jiz stazeny uplne MZCHU, VZCHU a vojenske ujezdy.
@@ -2228,6 +2264,12 @@ if (compute_oop) {
   }
   np_raw <- clean_geom(choose_kat(vzchu_oop, "NP"),"OOP_NP")
   chko_raw <- clean_geom(choose_kat(vzchu_oop, "CHKO"),"OOP_CHKO")
+  if (!synthetic_data) {
+    if (is.null(np_raw) || is.null(chko_raw) ||
+        !all(names(SPRAVY_NP_DLE_USOP) %in% unique(oop_kody(np_raw))) ||
+        !all(names(SPRAVY_CHKO_DLE_USOP) %in% unique(oop_kody(chko_raw))))
+      stop("OOP: chybi nektery z povinnych NP nebo specialnich CHKO; nepokracuji")
+  }
 
   # Z ruznych GIS vrstev sestavime jednotny seznam uradu:
   # typ, identifikator, lidsky citelny nazev a polygon pusobnosti.
@@ -2255,54 +2297,30 @@ if (compute_oop) {
   rp <- oop_layer(rp_src, "AOPK_RP", c("NAZEV_RP", "NAZEV", "NAME"),
     function(x) paste("AOPK ČR –", x))
 
-  # Narodni parky a CHKO Sumava / Labske piskovce maji zvlastni spravu.
-  # Nazvy sprav NP museji byt srozumitelne. Z normalizovaneho nazvu
-  # NP odvodime, ktera sprava jej ma na starosti.
-  np_name <- function(x) {
-    z <- norm(x)
-    if (grepl("KRKONOS", z)) return("Správa Krkonošského národního parku")
-    if (grepl("SUMAV", z)) return("Správa Národního parku Šumava")
-    if (grepl("PODYJ", z)) return("Správa Národního parku Podyjí")
-    if (grepl("CESKESVYCAR", z)) return("Správa Národního parku České Švýcarsko")
-    if (synthetic_data) return(paste("Správa NP –", x))
-    stop("Nepoznam spravu NP pro nazvove oznaceni: ", x)
-  }
-  spravy <- oop_layer(np_raw, "SPRAVA_NP", c("NAZEV", "NAME"), np_name)
-  # OP narodniho parku mohou byt ve VZCHU pod KAT=OP. Pokud lze jejich KOD
-  # jednoznacne sparovat s KOD NP, priradime je sprave konkretniho NP.
-  # Nesparovana OP NEHADAME a nespolehame na nazvovou podobnost.
-  np_op <- clean_geom(choose_kat(vzchu_oop, "OP"),"OOP_OP_NP")
-  if (!is.null(np_op) && !is.null(np_raw) && nrow(np_op)) {
-    nk <- column(names(np_raw), c("KOD", "KOD_USOP"), FALSE)
-    ok <- column(names(np_op), c("KOD", "KOD_USOP"), FALSE)
-    nn <- column(names(np_raw), c("NAZEV", "NAME"), FALSE)
-    if (!is.null(nk) && !is.null(ok) && !is.null(nn)) {
-      np_codes <- as.character(np_raw[[nk]])
-      op_codes <- as.character(np_op[[ok]])
-      links <- match(op_codes, np_codes)
-      # Pokud nektere evidovane OP VZCHU nelze priřadit k NP, nedokazeme
-      # bezpecne urcit, zda se jedna o OP NP ci jine uzemi. Nevytvaret OOP.
-      if (anyNA(links) && !synthetic_data)
-        stop("OP VZCHU bez jednoznacne vazby na NP: chybi podklad pro bezpecne OOP")
-      for (h in which(!is.na(links))) {
-        x <- np_name(as.character(np_raw[[nn]][links[h]]))
-        y <- sf::st_sf(oop_typ = "SPRAVA_NP", oop_id = x, oop_nazev = x,
-                       geometry = sf::st_geometry(np_op[h, ]))
-        spravy <- if (is.null(spravy)) y else rbind(spravy, y)
-      }
+  # Spravy NP se identifikuji VYHRADNE podle kódu USOP.
+  # OP NP v provoznim OOP i diagnostice pouziva jedinou funkci oop_op_np.
+  spravy <- oop_layer(np_raw,"SPRAVA_NP",c("KOD","KOD_USOP"),
+                      function(x) oop_sprava_np(x,synteticka=synthetic_data))
+  vazby_op <- oop_op_np(vzchu_oop, synteticka=synthetic_data)
+  np_op <- clean_geom(vazby_op$op,"OOP_OP_NP")
+  if (!is.null(np_op) && nrow(np_op)) {
+    np_kody <- oop_kody(choose_kat(vzchu_oop,"NP"))
+    # Vazba je kodova; zadna heuristika podle podobnosti nazvu.
+    for (h in seq_len(nrow(np_op))) {
+      x <- oop_sprava_np(np_kody[vazby_op$np_index[h]],synteticka=synthetic_data)
+      y <- sf::st_sf(oop_typ="SPRAVA_NP",oop_id=x,oop_nazev=x,
+                     geometry=sf::st_geometry(np_op[h,]))
+      spravy <- if (is.null(spravy)) y else rbind(spravy,y)
     }
   }
-  if (!is.null(chko_raw)) {
-    nc <- column(names(chko_raw), c("NAZEV", "NAME"))
-    chko_names <- norm(chko_raw[[nc]])
-    special <- chko_raw[grepl("SUMAV|LABSKEPISKOVCE", chko_names), , drop = FALSE]
-    if (nrow(special)) {
-      sname <- ifelse(grepl("LABSKEPISKOVCE", norm(special[[nc]])),
-        "Správa Národního parku České Švýcarsko", "Správa Národního parku Šumava")
-      y <- sf::st_sf(oop_typ = "SPRAVA_NP", oop_id = sname,
-                     oop_nazev = sname, geometry = sf::st_geometry(special))
-      spravy <- if (is.null(spravy)) y else rbind(spravy, y)
-    }
+  special <- oop_specialni_chko(vzchu_oop)
+  if (!is.null(special) && nrow(special)) {
+    codes <- oop_kody(special)
+    sname <- unname(SPRAVY_CHKO_DLE_USOP[codes])
+    if (anyNA(sname)) stop("OOP: neznamy kod specialni CHKO")
+    y <- sf::st_sf(oop_typ="SPRAVA_NP",oop_id=sname,
+                   oop_nazev=sname, geometry=sf::st_geometry(special))
+    spravy <- if (is.null(spravy)) y else rbind(spravy,y)
   }
   if (!is.null(spravy)) {
     spravy <- spravy |> dplyr::group_by(oop_typ, oop_nazev) |>
@@ -2347,8 +2365,7 @@ if (compute_oop) {
   # PRIORITA URADU: kazdy polygon uradu muze prispet jen z dosud
   # neprirazené zbývající plochy. Po kazdem pruniku se prirazena cast
   # odebere funkcí st_difference. Tím predchazime dvojitemu zapocteni.
-  stages <- Filter(function(x) !is.null(x) && nrow(x),
-                   list(ujezdy, spravy, rp_cut, rp_neurceno, kraje))
+  stages <- oop_stadia(ujezdy, spravy, rp_cut, rp_neurceno, kraje)
   if (!length(stages)) stop("Chybeji podklady pro vypocet OOP")
   records <- list(); checks <- list()
   # Diagnostika nepripustnych KU zasahu (neni OOP a neni ani nulovy radek).
@@ -2468,7 +2485,7 @@ if (compute_oop) {
       dplyr::mutate(plocha_km2 = plocha_m2 / 1e6,
                     podil_pct = 100 * plocha_m2 / unname(base_area[klic])) |>
       dplyr::arrange(kategorie, kod, dplyr::desc(plocha_m2))
-    # v0.6.3: nevýznamný geometrický zbytek zůstává v DETAILU, ale
+    # Nevýznamný geometrický zbytek zůstává v DETAILU, ale
     # nepředstavuje další plnohodnotný úřad v souhrnu jednoho území.
     # Obě podmínky platí současně; žádná plocha se nepřiřazuje jinému OOP.
     oopp$mikrofragment_oop <- (oopp$plocha_m2 < 1 & oopp$podil_pct < 0.001)
@@ -2479,7 +2496,9 @@ if (compute_oop) {
       stop("OOP souhrn: některé území má pouze mikrofragmenty")
     oopwide <- oopp_souhrn |> dplyr::group_by(klic) |>
       dplyr::summarise(OOP_pocet = dplyr::n(),
-        OOP_souhrn = paste(sprintf("%s: %s %%", oop_nazev, vapply(podil_pct, format_pct, character(1))), collapse = "; "),
+        OOP_souhrn = paste(sprintf("%s (%s ha; %s %%)", oop_nazev,
+          vapply(plocha_m2, format_ha, character(1)),
+          vapply(podil_pct, format_pct, character(1))), collapse = "; "),
         .groups = "drop")
     wide <- dplyr::left_join(wide, oopwide, by = "klic")
   }
@@ -2512,6 +2531,29 @@ if (compute_oop) {
 } else {
   wide$OOP_souhrn <- "NEPOCITANO (--oop=false)"
 }
+
+# UZEMNI OBVODY RP AOPK: INDEPENDENTNI GEOMETRICKY PRUNIK PRO CELÉ CR.
+# NENI OOP: ani NP, OP NP, vojenske ujezdy ci uzemi KÚ se NEODECITAJI.
+# OOP souhrn se zde nesmi pouzit jako zdroj pro vypocet RP.
+message("RP AOPK: pocitam prime prekryvy s uplnymi uzemnimi obvody RP")
+rp_pruniky <- rp_aopk_pruniky_sf(base,rp_obvody_raw,min_area_m2=min_area)
+rp_prehled <- rp_aopk_prehled(rp_pruniky,wide$klic,
+  unname(base_area[wide$klic]),max_gap_m2=max_rp_gap_m2,max_gap_pct=max_rp_gap_pct)
+rp_obvody_souhrn <- rp_prehled$zaznamy   # geometricke obvody, NIKOLI model OOP
+rp_klice <- rp_prehled$index
+rp_pocty <- rp_prehled$pocet
+rp_plochy_m2 <- rp_prehled$plocha_m2
+wide$RP_AOPK_pocet <- rp_pocty
+rp_texty <- setNames(lapply(wide$klic, function(k) {
+  ix <- rp_klice[[k]]
+  if (!length(ix)) return(character())
+  sprintf("%s (%s ha; %s %%)", rp_obvody_souhrn$rp_nazev[ix],
+    vapply(rp_obvody_souhrn$plocha_m2[ix], format_ha, character(1)),
+    vapply(rp_obvody_souhrn$podil_pct[ix], format_pct, character(1)))
+}),wide$klic)
+wide <- pridej_seznam(wide,"RP_AOPK_nazvy_a_plochy",rp_texty)
+wide$RP_AOPK_prekryv_ha <- rp_plochy_m2/10000
+wide$RP_AOPK_prekryv_pct <- rp_prehled$podil_pct
 
 # Predchozi automaticke 'OOP_korekce' byly odstraneny.
 # Zadne odhadnute prirazeni RP neni dovoleno. Prislusnost uradu
@@ -2636,7 +2678,7 @@ orez_popis <- if (!length(orezy_cr)) "Orez se neprovedl" else paste(
             k, z$upravenych, z$celkem, z$odriznuto_m2/1e6)
   }, character(1)), collapse = "; ")
 counts <- data.frame(kategorie = reference_cats,
-  funkce = ifelse(reference_cats %in% secondary_cats, "vedlejsi reference (OP)", "hlavni kategorie"),
+  funkce = rep("cilove i referencni uzemi",length(reference_cats)),
   vsechna_uzemi = vapply(reference_cats, function(cat) sum(reference$kategorie == cat), integer(1)),
   vypoctena_uzemi = vapply(reference_cats, function(cat) sum(base$kategorie == cat), integer(1)))
 # Zaznamenavame rovnez puvod kazde vrstvy – ONLINE / lokalni soubor / cache.
@@ -2648,16 +2690,16 @@ source_info <- if (length(source_log)) {
 }
 metadata <- data.frame(polozka = c(
     "Verze", "Datum a cas vypoctu", "Rezim", "Fiktivni testovaci data", "Velikost testovaciho vzorku", "Seed",
-    "Cilova uzemi", "Referencni uzemi", "Vystupni kategorie", "Dalsi reference",
+    "Cilova uzemi", "Referencni uzemi", "Vystupni kategorie", "Ochranna pasma jako cilove kategorie",
     "Minimalni plocha pruniku m2", "Metoda plochy", "Vyuziti jednotlivych kategorii MZCHU",
     "OP MZCHU", "OOP zapnuto", "OOP – priorita", "OOP – pravni omezeni",
-    "PUOS – ZASADNI METODICKY DISCLAIMER",
+    "Pozemky a stavby objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS) – zásadní omezení",
     "OREZ HRANICI CR – ZASADNI METODICKY DISCLAIMER", "Orez – souhrn", "Zdroj geodat AOPK",
     "Zdroj vojenskych ujezdu a kraju CUZK", "CACHE – vyznam", "Maximalni stari cache ve dnech", "Presnost vyhodnoceni",
     "Ochranna pasma NP a MZCHU", "Nezkracene seznamy v Excelu", "Budouci feature", "Dotyky hranic a smesne geometrie",
-    "Interni diagnostika"),
+    "Interni diagnostika", "Volitelný překryv s územními obvody RP AOPK"),
   hodnota = c(
-    "0.6.3", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"),
+    VERZE, CAS_VYPOCTU,
     if (test_mode) "TEST: max. N cilu z hlavni kategorie proti UPLNYM referencim" else "PLNY: vsechna hlavni uzemi proti UPLNYM referencim",
     if (synthetic_data) "ANO – FIKTIVNI DATA, NEPOUZIVAT jako skutecne podklady" else "NE",
     if (test_mode) as.character(sample_n) else "nepouziva se",
@@ -2668,9 +2710,9 @@ metadata <- data.frame(polozka = c(
     "NPR, NPP, PR a PP jsou jednotlive samostatne kategorie, stejne jako jejich ochranna pasma.",
     "OP_NPR, OP_NPP, OP_PR, OP_PP a OP_NP jsou samostatne kategorie i cilove objekty.",
     if (compute_oop) "ANO" else "NE – OOP listy jsou prazdne zamerne",
-    "Ujezdni urad > sprava NP (vc. CHKO Sumava a Labske piskovce) > RP AOPK v CHKO/NPR/NPP/OP NPR/NPP > krajsky urad; PUOS ignorovano.",
+    "Ujezdni urad > sprava NP (vc. CHKO Sumava a Labske piskovce) > RP AOPK v CHKO/NPR/NPP/OP NPR/NPP > krajsky urad. Nezohledněny pozemky a stavby objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS), na nichž může být věcně i místně příslušný jiný úřad.",
     "Model urcuje teritorium typicke pusobnosti OOP, ne vsechny konkretni vyjimky podle ZOPK. Zohledneni ochrannych pasem NP zavisi na sparovani KOD.",
-    "PUOS MIMO VOJENSKE UJEZDY ZATIM NENI ZOHLEDNENO. Pozemky tvorici soucast objektu dulezitych pro obranu statu mohou mit jinou pusobnost OOP; NEPOUZIVAT pro zavazne spravni rozhodovani bez kontroly.",
+    "Pozemky a stavby, které tvoří součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS), zatím nejsou zohledněny. Mohou podléhat zvláštním pravidlům působnosti orgánů ochrany přírody: model tak může označit nesprávně příslušný úřad i při správném geometrickém průniku. Bez individuálního ověření jej nepoužívejte pro závazné správní rozhodování.",
     "VSECHNY sledovane polygony mimo vrstvu kraju byly PRED vypoctem plosnych prekryvu a OOP oriznuty sjednocenou hranici 14 kraju dle RUIAN/CUZK. Vysledne plochy a procenta se vztahuji vyhradne k casti na uzemi CR. Puvodni evidovana plocha se muze lisit. Sjednocena hranice kraju je zde uznana za referencni; bezvislou presnost statni hranice vyhodnoceni neprokazuje.",
     orez_popis,
     AOPK_URL, paste0(CUZK_REST_URL, "/", CUZK_KRAJE_LAYER, " + ",
@@ -2679,13 +2721,15 @@ metadata <- data.frame(polozka = c(
     as.character(max_cache_age_days),
     "Zadne nulove/jen hranicni dotyky; skutecna plocha >= --min-area-m2. Povinne vrstvy musi byt uplne; male rozdily hranic RP se vynechaji z OOP, ale vetsi nesoulady zastavi beh.",
     "OP_NP jsou z VZCHU (KAT=OP); OP_NPR, OP_NPP, OP_PR, OP_PP se cleni podle KAT_ZCHU. CHKO OP nemaji.",
-    "Seznam se nikdy nezkracuje: pri limitu Excelu 32767 znaku pokracuje do sousednich sloupcu _2, _3 atd.",
-    "Libovolna uzivatelem dodana vrstva bude teprve dalsi funkce; v0.5.5 ji nema.",
+    "Seznamy R Excelu i uzivatelskeho weboveho XLSX pokracuji pri limitu 32767 znaku do sousednich sloupcu _2, _3 atd.; vyjimecny prilis dlouhy jednotlivy zaznam vyvola chybu.",
+    "Vlastni vstupni vrstvy jsou podporovany pouze pres uvedene prepinace lokalnich podkladu; dalsi samostatne kategorie vyzaduji rozsireni kodu.",
     "Pouhe dotyky hranici nebo bodem nejsou plosne prekryvy. POLYGON a MULTIPOLYGON se zachovaji; z GEOMETRYCOLLECTION se vyberou polygonove casti; neznama geometrie zastavi vypocet.",
-    "Diagnostika technickych vad, topologie a porovnani s rucne aktualizovanym exportem DRUSOP je v samostatnem soukromem vystupu. Verejne OOP jsou vypocteny pouze geograficky. Mikrofragment OOP <1 m² a současně <0,001 % plochy území zůstává v podrobném OOP_podle_uradu, nikoliv však v OOP_souhrn."))
+    "Diagnostika technickych vad, topologie a porovnani s rucne aktualizovanym exportem DRUSOP je v samostatnem soukromem vystupu. Verejne OOP jsou vypocteny pouze geograficky. Mikrofragment OOP <1 m² a současně <0,001 % plochy území zůstává v podrobném OOP_podle_uradu, nikoliv však v OOP_souhrn.",
+    "Volitelná skupina Územní obvody RP AOPK vychází přímo z plných polygonů RP (vrstva AOPK 16), nezávisle na tom, který OOP území spravuje. Zahrnuje NP, OP NP, újezdy i území krajských úřadů. Nejde o novou kategorii chráněných území a neovlivní počty ani výpis všech překryvů CHÚ. Malé geometrické rozdíly RP se nepřiřazují odhadem."))
 
-metadata <- rbind(metadata, data.frame(
- polozka="NUMERICKA VERSUS GEOMETRICKA ODCHYLKA",
+metadata <- rbind(metadata,
+  data.frame(polozka="Git commit zdrojoveho kodu",hodnota=GIT_HASH),
+  data.frame(polozka="NUMERICKA VERSUS GEOMETRICKA ODCHYLKA",
  hodnota=paste0("Nesmi se ignorovat maly fragment jen podle plochy. U prekryvu ",
  "blizkych 100 % se kontroluje i geometricky rozdil cile a unie pruniku. ",
  "Pokud je prazdny, jde o numericky rozdil vypoctu plochy; kdyz existuje ",
@@ -2732,9 +2776,44 @@ barvy_kategorii <- c(
   OP_NP="D8DFD0", SCHU="E9DFCA", VOJ_UJEZD="D7E0E9")
 write_sheet <- function(sheet, data) {
   openxlsx::addWorksheet(book,sheet)
+  # Linky se odvozují výhradně z URL_USOP ve vstupních datech AOPK.
+  # Pokud zdroj odkaz neposkytuje (např. vojenské újezdy), nevymýšlíme ho.
+  kod_linky <- rep("", nrow(data))
+  if ("kod" %in% names(data)) {
+    if ("url_usop" %in% names(data)) kod_linky <- as.character(data$url_usop)
+    else if ("klic" %in% names(data) && exists("wide", inherits=TRUE)) {
+      puvod <- get("wide", inherits=TRUE)
+      kod_linky <- as.character(puvod$url_usop[match(data$klic, puvod$klic)])
+    }
+    kod_linky[is.na(kod_linky)] <- ""
+  }
+  if (sheet == "Souhrn_po_uzemich" && "url_usop" %in% names(data)) {
+    # Stejný odkaz už bude přímo na číselném kódu – žádný duplicitní sloupec.
+    data <- data[, setdiff(names(data), "url_usop"), drop=FALSE]
+  }
+  # URL konkrétního jednotlivého překryvu ponecháme při zápisu dostupnou,
+  # i když v tabulce názvů vyznačíme hyperlink přímo na názvu.
+  prekryv_linky <- if (all(c("prekryv_nazev", "prekryv_url_usop") %in% names(data)))
+    as.character(data$prekryv_url_usop) else character()
+  prekryv_linky[is.na(prekryv_linky)] <- ""
+  prekryv_nazvy <- if ("prekryv_nazev" %in% names(data))
+    as.character(data$prekryv_nazev) else character()
+  # Jednotne verejne zaokrouhlovani: az zde v KOPII vystupni tabulky.
+  # Souhrn_po_uzemich ma fyzicky kanonicke zobrazene numericke hodnoty
+  # (shodne s webem i zavorkami). DETAILNI listy zachovaji plnou numerickou
+  # presnost pro dalsi analyzu, ale Excel je zobrazi se 4 platnymi cislicemi.
+  numeric_cols <- which(vapply(data,is.numeric,logical(1)))
+  if (sheet == "Souhrn_po_uzemich" && length(numeric_cols)) for (ci in numeric_cols) {
+    data[[ci]] <- zaokrouhli_4platne(data[[ci]])
+  }
+  # Uchovat původní text kódu před přejmenováním hlaviček pro uživatele.
+  kod_zobrazeny <- if ("kod" %in% names(data)) as.character(data$kod) else character()
   if ("kod" %in% names(data) && sheet != "Zdroje_dat")
     data <- data[,c("kod",setdiff(names(data),"kod")),drop=FALSE]
   puvodni_nazvy <- names(data)
+  # Pokud byl sloupec kod přesunut dopředu, původní pozice numerických
+  # sloupců už neplatí. Přepočítat pro správné číselné formáty Excelu.
+  numeric_cols <- which(vapply(data,is.numeric,logical(1)))
   data <- popisne_hlavicky(data)
   openxlsx::writeData(book,sheet,data,withFilter=nrow(data)>0)
   nc <- ncol(data); nr <- nrow(data)
@@ -2783,15 +2862,50 @@ write_sheet <- function(sheet, data) {
     gridExpand=TRUE,stack=TRUE)
   long <- which(grepl("^vsechny_prekryvy|_nazvy_a_plochy|^OOP_souhrn$|^OOP_DRUSOP$|^OOP_pouze_|^DRUSOP_nazev$|^hodnota$|^zdroj_a_stazeni$|^prekryv_nazev$",puvodni_nazvy))
   if (length(long)) openxlsx::setColWidths(book,sheet,cols=long,widths=49)
-  # JEN JEDEN odkaz na kartu DR USOP. Neni duplicitni DRUSOP_url.
-  for (name in intersect(puvodni_nazvy,"url_usop")) {
-    ci <- match(name,puvodni_nazvy); links <- as.character(data[[name]])
-    for (r in which(!is.na(links)&grepl("^https?://",links))) {
-      openxlsx::writeFormula(book,sheet,
-        x=paste0('HYPERLINK("',gsub('"','""',links[r],fixed=TRUE),'","Otevřít DR ÚSOP")'),
-        startCol=ci,startRow=r+1L)
+  # EXCEL: format konkretni bunky odpovida skutecne zaokrouhlene hodnote.
+  # Pro cela cisla vzdy "0", nikdy "0.###"; pro 1,111 format "0.000".
+  # Grupujeme radky podle shodneho poctu desetinnych mist, nikoli
+  # zvlastni addStyle pro kazdou bunku – zbytecna rezie u plne CR.
+  if (nr && length(numeric_cols)) {
+    numeric_formats <- list()
+    for (ci in numeric_cols) {
+      vals <- data[[ci]]
+      decimals <- desetinna_4platne(vals)
+      for (nd in unique(decimals[!is.na(vals)])) {
+        idx <- which(!is.na(vals) & decimals==nd)
+        if (!length(idx)) next
+        k <- as.character(nd)
+        if (is.null(numeric_formats[[k]])) numeric_formats[[k]] <-
+          openxlsx::createStyle(numFmt=if (nd==0L) "0" else paste0("0.",strrep("0",nd)))
+        openxlsx::addStyle(book,sheet,style=numeric_formats[[k]],
+          rows=idx+1L, cols=ci, gridExpand=TRUE,stack=TRUE)
+      }
     }
   }
+  # Samostatný odkaz pro KAŽDÉ překrývající se území: na detailním a
+  # odkazovém listu má jeden průnik vlastní řádek (Excel nepodporuje více
+  # nezávislých klikacích odkazů uvnitř jedné textové buňky).
+  if (length(prekryv_linky) && "prekryv_nazev" %in% puvodni_nazvy) {
+    ci <- match("prekryv_nazev", puvodni_nazvy)
+    platne <- which(grepl("^https://drusop\\.aopk\\.gov\\.cz(?:/|$)", prekryv_linky, perl=TRUE))
+    for (row in platne) {
+      openxlsx::writeFormula(book, sheet,
+        x=paste0('HYPERLINK("', gsub('"', '""', prekryv_linky[row], fixed=TRUE),
+                 '","', gsub('"', '""', prekryv_nazvy[row], fixed=TRUE), '")'),
+        startCol=ci, startRow=row+1L)
+    }
+  }
+  # První sloupec s kódem má skutečný hyperlink a viditelným textem zůstává kód.
+  if ("kod" %in% puvodni_nazvy) {
+    ci <- match("kod", puvodni_nazvy)
+    for (row in which(grepl("^https://drusop\\.aopk\\.gov\\.cz/", kod_linky))) {
+      openxlsx::writeFormula(book, sheet,
+        x=paste0('HYPERLINK("', gsub('"', '""', kod_linky[row], fixed=TRUE),
+                 '","', gsub('"', '""', kod_zobrazeny[row], fixed=TRUE), '")'),
+        startCol=ci, startRow=row+1L)
+    }
+  }
+
 }
 # Souhrny a detail exportujeme bez stareho sloupce podkategorie,
 # protoze kategorie uz samy rozlisuji NPR / NPP / PR / PP a jednotliva OP.
@@ -2812,13 +2926,70 @@ privatni_sloupce <- c("OOP_DRUSOP", "OOP_shoda", "OOP_pouze_DRUSOP",
 wide_verejne <- wide[,setdiff(names(wide), privatni_sloupce),drop=FALSE]
 if (any(grepl("^(DRUSOP_|OOP_shoda$|OOP_pouze_|OOP_DRUSOP$)",names(wide_verejne))))
   stop("CHYBA BEZPECNOSTI: interní sloupec pronikl do veřejného souhrnu")
+# Fail-safe KONTROLA PRED ZAPISEM hlavního Excelu i webu: u jediného průniku
+# má být sumární plocha matematicky totožná s plochou individuálního průniku.
+# Hodnoty porovnáváme AŽ PO aplikaci JEDINÉ výstupní funkce, nikoli dvě
+# různá zaokrouhlování ve webu a Excelu.
+single <- summary[summary$pocet_uzemi==1L, , drop=FALSE]
+if (nrow(single)) {
+  s_key <- paste(single$klic,single$prekryv_kategorie,sep="\r")
+  d_key <- paste(detail$klic,detail$prekryv_kategorie,sep="\r")
+  ix <- match(s_key,d_key)
+  if (anyNA(ix)) stop("PRESNOST: kategoriovy souhrn s jedním prekryvem nema detail")
+  a1 <- zaokrouhli_4platne(single$plocha_m2/10000)
+  a2 <- zaokrouhli_4platne(detail$prekryv_m2[ix]/10000)
+  p1 <- zaokrouhli_4platne(single$podil_pct)
+  p2 <- zaokrouhli_4platne(detail$prekryv_pct[ix])
+  bad <- which(a1!=a2 | p1!=p2)
+  if (length(bad)) {
+    i <- bad[1L]
+    stop("PRESNOST: nesoulad mezi jednotlivym prunikem a souhrnem u ",
+         single$klic[i], ", kategorie ", single$prekryv_kategorie[i],
+         " (",a1[i]," vs ",a2[i]," ha; ",p1[i]," vs ",p2[i]," %).",
+         " Publikace zablokovana; neobchazet zmenou webu.")
+  }
+  message("KONTROLA PRESNOSTI: ",nrow(single),
+          " jednotlivych prekryvu se shoduje se souhrnem po zaokrouhleni")
+}
 write_sheet("Souhrn_po_uzemich", wide_verejne)
 write_sheet("Jednotlive_prekryvy", detail)
+# Oddělený klikací seznam všech jednotlivých překryvů pro uživatele Excelu.
+# Původní dlouhé souhrnné texty zůstávají kvůli přehlednosti beze změny.
+odkazy_prekryvu <- detail[,c("kod", "nazev", "prekryv_kategorie", "prekryv_kod",
+                             "prekryv_nazev", "prekryv_url_usop", "prekryv_pct"),drop=FALSE]
+odkazy_prekryvu$prekryv_ha <- as.numeric(detail$prekryv_m2) / 10000
+odkazy_prekryvu <- odkazy_prekryvu[,c("kod", "nazev", "prekryv_kategorie",
+  "prekryv_kod", "prekryv_nazev", "prekryv_ha", "prekryv_pct", "prekryv_url_usop"),drop=FALSE]
+write_sheet("Odkazy_na_prekryvy", odkazy_prekryvu)
 write_sheet("Souhrn_po_kategoriich", summary)
 write_sheet("OOP_podle_uradu", oopp)
+# Samostatny detail RP: pokryva kazde uzemi i v NP a vojenskych ujezdech,
+# bez jakekoli priorizace OOP. Nezamenovat s listem OOP_podle_uradu.
+write_sheet("RP_uzemni_obvody", rp_obvody_souhrn)
 write_sheet("Pocet_uzemi", counts)
 write_sheet("Metodika", metadata)
 write_sheet("Zdroje_dat", source_info)
+# Samostatný výklad pro každé zveřejněné XLSX, i když uživatel list Metodika přehlédne.
+vysvetlivky_licence <- data.frame(
+  tema=c("JAK ČÍST PROCENTA – HLAVNÍ PRAVIDLO", "Příklad procenta", "Plocha celé kategorie",
+    "OOP – výměra a procento", "Územní obvody RP AOPK", "ÚSOP – odkazy", "Omezení – PUOS", "Omezení – geometrie",
+    "Právní závaznost", "Licence AOPK ČR", "Licence ČÚZK", "Provedené úpravy", "Licence programu", "Projekt"),
+  vysvetleni=c(
+    "Procento vždy vyjadřuje podíl plochy území uvedeného v řádku, který se překrývá s územím/kategorií ve sloupci. Jmenovatelem je plocha území v řádku, nikdy území ve sloupci.",
+    "Území v řádku má 100 ha; překryv 20 ha = 20 % plochy území v řádku, i kdyby území ve sloupci mělo 500 ha.",
+    "Souhrnná plocha překryvu jedné kategorie vzniká sjednocením průniků; nejde o prostý součet jednotlivých překryvů, které se mohou vzájemně překrývat.",
+    "U geometricky určeného orgánu ochrany přírody (OOP) hektary a procenta označují plochu/podíl území v řádku přiřazený příslušnému orgánu modelem. Nejde o závazné určení správní příslušnosti.",
+     "Doplňková skupina RP AOPK je přímým průnikem celých územních obvodů RP s každým cílovým územím. Platí také v NP, OP NP, vojenských újezdech a tam, kde OOP vykonává kraj nebo správa NP; územní příslušnost RP není působnost AOPK jako OOP. Skupina se nezapočítává do překryvů chráněných území.",
+    "Kód a odkaz ÚSOP: kliknutím na kód se otevře evidenční karta, pokud zdrojová data AOPK poskytují URL_USOP. Názvy jednotlivých překryvů jsou rovněž klikací na listech Jednotlive_prekryvy a Odkazy_na_prekryvy; více odkazů v jedné excelové buňce není podporováno. Pro neznámé odkazy nevytváříme domnělé adresy.",
+    "Pozemky a stavby tvořící součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS) nejsou zohledněny; mohou zde platit zvláštní pravidla působnosti OOP, takže model může přiřadit jiný než skutečně příslušný úřad.",
+    "Vstupní polygony jsou ořezány sjednocenou hranicí krajů ČÚZK; technické opravy neplatných geometrií nejsou právním potvrzením hranic. Drobné mezery působnosti RP se nikomu nepřiřazují odhadem.",
+    "Pouze orientační analytický geometrický výsledek, nikoli úřední evidence či závazný právní výklad pro konkrétní správní úkon.",
+    "© AOPK ČR, otevřená data CC BY 4.0; https://data.nature.cz/ – uvést původ, licenci a provedené úpravy.",
+    "ČÚZK (údaje RÚIAN), otevřená data CC BY 4.0; https://www.cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx – rok aktuálnosti podle metadat zdroje.",
+    "Geometrický ořez, technická validace, průniky, sjednocení, výpočet ploch, podílů a modelu působnosti OOP.",
+    "Zdrojový kód a vlastní dokumentace pod MIT; nikoli podkladové soubory a data AOPK ČR či ČÚZK.",
+    "https://github.com/danlestina/prekryvyCHU"), stringsAsFactors=FALSE)
+write_sheet("Vysvetlivky_a_licence", vysvetlivky_licence)
 if (mode == "both") {
   kontrola060 <- sf::st_drop_geometry(wide) |>
     dplyr::select(klic, kategorie, kod, nazev, OOP_DRUSOP,
@@ -2848,7 +3019,7 @@ if (!file.rename(tmp_xlsx, outfile)) {
   stop("Nepodarilo se dokoncit zapis XLSX; predchozi verze byla vracena")
 }
 if (file.exists(backup_xlsx)) unlink(backup_xlsx)
-# PUBLIC WEB v0.6.5: samostatný HTML soubor, funkční i lokálně přes file://.
+# PUBLIC WEB: samostatný HTML soubor, funkční i lokálně přes file://.
 # Veřejná data jsou přímo součástí HTML; do stránky nevstupuje diagnostika DR ÚSOP.
 if (nzchar(site_dir)) {
   dir.create(site_dir, recursive=TRUE, showWarnings=FALSE)
@@ -2856,9 +3027,9 @@ if (nzchar(site_dir)) {
   # Ponechání JSON umožňuje další navazující nástroje, i když HTML ho nevyžaduje.
   jsonlite::write_json(as.data.frame(wide_verejne), file.path(site_dir, "prehled.json"),
     dataframe="rows", na="null", auto_unbox=TRUE, digits=NA)
-  jsonlite::write_json(list(verze="0.6.5", datum_vypoctu=format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"),
+  jsonlite::write_json(list(verze=VERZE, git_commit=GIT_HASH, datum_vypoctu=CAS_VYPOCTU,
     pocet_uzemi=nrow(wide_verejne), test=test_mode,
-    poznamka="Ořez unii krajů ČÚZK; PUOS nezohledněno; drobné mezery RP nikomu nepřiřazeny."),
+    poznamka="Ořez podle hranic krajů ČÚZK; pozemky a stavby tvořící součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS) nejsou zohledněny, proto model může chybně určit místně příslušný orgán ochrany přírody; drobné mezery RP nikomu nepřiřazeny."),
     file.path(site_dir, "manifest.json"), auto_unbox=TRUE, pretty=TRUE)
   # Pro čitelný web sjednotíme pokračovací sloupce dlouhých seznamů.
   spoj_seznam <- function(tbl, prefix) {
@@ -2872,31 +3043,103 @@ if (nzchar(site_dir)) {
   web_seznam_vse <- spoj_seznam(wide_verejne,"vsechny_prekryvy")
   web_seznam_kat <- setNames(lapply(reference_cats,function(ct)
     spoj_seznam(wide_verejne,paste0(ct,"_nazvy_a_plochy"))),reference_cats)
+  web_seznam_rp <- spoj_seznam(wide_verejne,"RP_AOPK_nazvy_a_plochy")
   web_get <- function(nm,default=0) {
     if (nm %in% names(wide_verejne)) wide_verejne[[nm]] else rep(default,nrow(wide_verejne))
   }
+  # Web i hlavni Excel se vytvareji ze STEJNYCH nezkreslenych vypoctu.
+  # Ciselne hodnoty v JSON a XLSX prochazeji stejnou R funkci
+  # zaokrouhli_4platne; zadne druhotne/paralelni zpracovani webu.
+  web_summary_zobrazeni <- setNames(lapply(reference_cats, function(ct) {
+    s <- summary[summary$prekryv_kategorie == ct, , drop=FALSE]
+    ix <- match(wide_verejne$klic, s$klic)
+    if (anyNA(ix)) stop("WEB: chybi presny souhrn prekryvu pro kategorii ", ct)
+    list(ha=zaokrouhli_4platne(as.numeric(s$plocha_m2[ix])/10000),
+         pct=zaokrouhli_4platne(s$podil_pct[ix]))
+  }), reference_cats)
+  web_area_zobrazeni <- zaokrouhli_4platne(as.numeric(base_area[wide_verejne$klic])/10000)
+  if (any(!is.finite(web_area_zobrazeni)))
+    stop("WEB: chybi presna vymera nektereho ciloveho uzemi")
+  # Údaje v závorkách pro web jsou číselné (ha + %), nikoli parsované z
+  # předčasně zaokrouhlených popisků. Index sestavíme jednou před smyčkou.
+  detail_podle_klice <- split(seq_len(nrow(detail)), detail$klic)
+  oop_podle_klice <- if (exists("oopp_souhrn") && nrow(oopp_souhrn))
+    split(seq_len(nrow(oopp_souhrn)), oopp_souhrn$klic) else list()
+  web_detail <- function(indexy) {
+    if (!length(indexy)) return(list())
+    lapply(indexy, function(j) list(
+      typ=as.character(detail$prekryv_kategorie[j]),
+      nazev=as.character(detail$prekryv_nazev[j]),
+      kod=as.character(detail$prekryv_kod[j]),
+      url_usop=as.character(detail$prekryv_url_usop[j]),
+      ha=zaokrouhli_4platne(as.numeric(detail$prekryv_m2[j])/10000),
+      pct=zaokrouhli_4platne(detail$prekryv_pct[j])))
+  }
+  rp_podle_klice <- if (nrow(rp_obvody_souhrn))
+    split(seq_len(nrow(rp_obvody_souhrn)),rp_obvody_souhrn$klic) else list()
   web_records <- lapply(seq_len(nrow(wide_verejne)),function(i) {
-    skupiny <- lapply(reference_cats,function(ct) list(
-      typ=ct, pocet=as.integer(web_get(paste0(ct,"_pocet"))[i]),
-      ha=as.numeric(web_get(paste0(ct,"_prekryv_ha"))[i]),
-      pct=as.numeric(web_get(paste0(ct,"_prekryv_pct"))[i]),
-      seznam=web_seznam_kat[[ct]][i]))
+    di <- detail_podle_klice[[wide_verejne$klic[i]]]
+    skupiny <- lapply(reference_cats,function(ct) {
+      polozky <- web_detail(di[as.character(detail$prekryv_kategorie[di])==ct])
+      h <- web_summary_zobrazeni[[ct]]$ha[i]
+      p <- web_summary_zobrazeni[[ct]]$pct[i]
+      # Jedina oblast = jeji jediny prunik, matematicky stejna plocha.
+      # Nesoulad po jednotnem zaokrouhleni je chyba vypoctu, ne duvod
+      # tise prepsat udaj v jedne zobrazene tabulce.
+      if (length(polozky)==1L && (!isTRUE(all.equal(h,polozky[[1]]$ha)) ||
+          !isTRUE(all.equal(p,polozky[[1]]$pct))))
+        stop("KONTROLA ZAOKROUHLOVANI: detail a souhrn se lisi u ",
+             wide_verejne$klic[i], " / ", ct,
+             " (plocha ",h," vs ",polozky[[1]]$ha,
+             "; procento ",p," vs ",polozky[[1]]$pct,")")
+      list(typ=ct, pocet=as.integer(web_get(paste0(ct,"_pocet"))[i]),
+        ha=h, pct=p, seznam=web_seznam_kat[[ct]][i], polozky=polozky)
+    })
+    ri <- rp_podle_klice[[wide_verejne$klic[i]]]
+    rp_polozky <- if (!length(ri)) list() else lapply(ri,function(j) list(
+      typ="RP_AOPK", nazev=as.character(rp_obvody_souhrn$rp_nazev[j]),
+      kod=as.character(rp_obvody_souhrn$rp_id[j]), url_usop="",
+      ha=zaokrouhli_4platne(as.numeric(rp_obvody_souhrn$plocha_m2[j])/10000),
+      pct=zaokrouhli_4platne(rp_obvody_souhrn$podil_pct[j])))
+    rp_ha <- zaokrouhli_4platne(wide_verejne$RP_AOPK_prekryv_ha[i])
+    rp_pct <- zaokrouhli_4platne(wide_verejne$RP_AOPK_prekryv_pct[i])
+    if (length(rp_polozky)==1L && (!isTRUE(all.equal(rp_ha,rp_polozky[[1]]$ha)) ||
+         !isTRUE(all.equal(rp_pct,rp_polozky[[1]]$pct))))
+      stop("RP AOPK: rozpor mezi geometrickým souhrnem RP a jedinou položkou u ",wide_verejne$klic[i])
+    skupiny[[length(skupiny)+1L]] <- list(typ="RP_AOPK",
+      pocet=as.integer(wide_verejne$RP_AOPK_pocet[i]),
+      ha=rp_ha, pct=rp_pct,
+      seznam=web_seznam_rp[i],
+      polozky=rp_polozky)
+    oi <- oop_podle_klice[[wide_verejne$klic[i]]]
+    oop_polozky <- if (!length(oi)) list() else lapply(oi,function(j) list(
+      nazev=as.character(oopp_souhrn$oop_nazev[j]),
+      ha=zaokrouhli_4platne(as.numeric(oopp_souhrn$plocha_m2[j])/10000),
+      pct=zaokrouhli_4platne(oopp_souhrn$podil_pct[j])))
     list(kod=as.character(web_get("kod", "")[i]),
+         url_usop=as.character(web_get("url_usop", "")[i]),
          kategorie=as.character(web_get("kategorie", "")[i]),
          nazev=as.character(web_get("nazev", "")[i]),
-         plocha=as.numeric(web_get("plocha_ha")[i]),
+         plocha=web_area_zobrazeni[i],
          pocet=as.integer(web_get("pocet_prekryvu")[i]),
          prekryvy=web_seznam_vse[i],
          oop=as.character(web_get("OOP_souhrn", "")[i]),
+         prekryvy_detaily=web_detail(di), oop_detaily=oop_polozky,
+         rp_aopk_detaily=rp_polozky,
          skupiny=skupiny)
   })
-  template_file <- file.path("web", "index_template.html")
+  template_file <- file.path(koren_kodu,"web", "index_template.html")
   if (!file.exists(template_file)) stop("Chybí šablona webu: ",template_file)
   html <- paste(readLines(template_file, warn=FALSE, encoding="UTF-8"),collapse="\n")
   web_json <- as.character(jsonlite::toJSON(web_records,auto_unbox=TRUE,na="null",digits=NA))
   # JSON se zapisuje jako obsah inertního <script type=application/json>.
   if (grepl("</script",web_json,fixed=TRUE))
     stop("Ve veřejných datech je nepovolený uzavírací HTML tag")
+  build_info <- as.character(jsonlite::toJSON(
+    list(verze=VERZE,git_commit=GIT_HASH,datum_vypoctu=CAS_VYPOCTU,test=test_mode),
+    auto_unbox=TRUE,na="null"))
+  if (grepl("</script",build_info,fixed=TRUE)) stop("Neplatny metadata JSON")
+  html <- sub("__BUILD_JSON__", build_info, html, fixed=TRUE)
   html_casti <- strsplit(html,"__DATA_JSON__",fixed=TRUE)[[1]]
   if (length(html_casti)!=2L) stop("V HTML šabloně chybí právě jeden datový zástupný znak")
   html <- paste0(html_casti[1],web_json,html_casti[2])

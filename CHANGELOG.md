@@ -1,3 +1,65 @@
+## v0.6.5.15 – územní obvody RP AOPK na celé ČR (9. 12. 2026)
+
+- **Věcná oprava v0.6.5.14:** územní příslušnost RP AOPK není totožná s působností AOPK jako OOP. Celé územní obvody RP se nově protínají s každým cílovým územím **nezávisle na modelu OOP**; včetně NP, OP NP, vojenských újezdů a území, kde OOP vykonává krajský úřad.
+- Zachován výchozí vypnutý stav skupiny RP, výpis všech překryvů chráněných území i volitelný výpis vybraných překryvů. RP nezvyšují počet chráněných území.
+- Nový list `RP_uzemni_obvody` v hlavním XLSX (jednotlivá RP, kódy, výměry, procenta); nezaměňovat s `OOP_podle_uradu`. Webový export zobrazuje RP jako volitelnou kategorii sloupců.
+- Samostatný geometrický výpočet v `lib/rp_aopk_prehled.R`, syntetické regresní testy pokrytí NPR/NP/VÚ/EVL, kontrola součtů, nezáměny OOP a významných mezer. Workflow blokuje vydání při nesouladu.
+- Upraveny vysvětlivky v README, metodice webu a obou XLSX exportech. Původní tvrzení o RP vycházejícím z prioritního přiřazení OOP je neplatné a opravené.
+
+# v0.6.5.14 — výpis vybraných překryvů a volitelná působnost RP AOPK (19. 11. 2026)
+
+- Původní **Výpis všech překryvů** zůstává a nezávisí na tom, které kategorie uživatel zaškrtl ve sloupcích. Přibyl nový základní sloupec **Výpis vybraných překryvů** (výchozí stav vypnuto), který filtruje jednotlivé průniky podle právě zvolených kategorií sloupců. Respektuje klikací odkazy a přepínání hodnot v závorkách; stejné hodnoty zapisuje i do webového XLSX.
+- **Působnost RP AOPK** je nově volitelná sloupcová skupina (výchozí stav vypnuto): počet modelově přiřazených RP, názvy, plocha a podíl území. Vychází z existujícího prioritního výpočtu OOP včetně pravidel pro správu NP, nikoli z pouhého protnutí zdrojových polygonů RP. Ve výpisu vybraných překryvů se objeví jen při výběru této skupiny.
+- RP není 16. kategorií CHÚ: nepřidává se mezi cílová území, do referenčních průniků CHÚ, do výpisu všech překryvů ani do celkového počtu překryvů CHÚ. Hlavní Excel nově obsahuje samostatné doplňkové sloupce RP AOPK pro úplné analytické pokrytí.
+- Doplňeny vysvětlivky na webu, v README a ve vysvětlivkových listech obou XLSX exportů. Zachována pravidla zaokrouhlování, DR ÚSOP odkazy i interní diagnostika.
+- Regresní test vybraných překryvů a agregací RP AOPK; povinná kontrola v GitHub Actions před publikací.
+
+# v0.6.5.13 — klikací názvy jednotlivých překryvů (19. 11. 2026)
+
+- Webová tabulka i modal zobrazují každý název překrývajícího se území jako samostatný odkaz na jeho evidenční kartu v DR ÚSOP, pokud je k dispozici `URL_USOP` **referenčního** objektu. Odkaz nelze omylem zaměnit s URL území v řádku; HTML názvy a URL se bezpečně escapují a ověřuje se doména.
+- URL referenčního objektu se přenáší ze vstupní vrstvy přes detail jednotlivých průniků do veřejného JSON; odkaz se nikdy nehádá podle názvu nebo kódu.
+- Hlavní Excel: odkazy přímo na názvech v listu `Jednotlive_prekryvy` a na samostatném listu `Odkazy_na_prekryvy`. Souhrnné buňky se seznamy zůstávají čitelné a nezměněné. List s odkazy má jeden řádek pro každou dvojici území.
+- Webový export XLSX: třetí list `Odkazy na překryvy` pro všechny právě vyfiltrované řádky; jeden samostatný klikací název na řádek, při zachování hektarů a procent. Odkazy se ukládají jako standardní externí hyperlinky OOXML.
+- Přidán regresní test `tests/overeni_odkazu_v06513.R` s kontrolou URL každého referenčního území oproti vlastní evidenční kartě; GitHub Actions spouštějí kontrolu před publikací.
+- Pravidla geometrie, zaokrouhlování, OOP a způsob výpočtu souhrnných ploch beze změn.
+
+# v0.6.5.12 — audit pravidel OOP, metadat a přenositelnosti (18. 11. 2026)
+
+- Diagnostická maska AOPK vylučuje také OP NP, stejně jako provozní model; vazba je podle shodného kódu ÚSOP a při nejednoznačnosti se výpočet zastaví.
+- Správy NP a zvláštní CHKO Šumava / Labské pískovce jsou určeny kódem ÚSOP; název již neslouží k identifikaci kompetence.
+- Společná konstanta verze v `lib/verze.R`, datum a Git commit v hlavním XLSX, manifestu, veřejné stránce a webovém XLSX.
+- V českých výpisech se používá desetinná čárka, číselné výpočty nadále zůstávají v plné přesnosti.
+- Zrušeny neúčinné parametry `--op-mzchu`, `--drusop-max`, `--drusop-cache-days`; jsou explicitně odmítnuty. Odstraněna překrytá stará definice `najdi_oop_v_exportu`.
+- Načítání zdrojových modulů a šablony relativně k poloze skriptu, kontrola UTF-8, odstranění zastaralých metodických tvrzení.
+- Webový XLSX nikdy tiše nekrátí dlouhé texty, místo toho vytváří pokračovací sloupce; nadlimitní jednotlivý nedělitelný údaj způsobí chybu.
+- Workflow nyní dává plnému výpočtu pouze čtecí oprávnění; samostatné joby získávají oprávnění jen pro Pages či Release. Přidán test kompetenčních priorit OOP.
+- Větší modularizace celého výpočetního skriptu a pinování akcí na ověřené SHA odloženy na samostatný audit bez zásahu do GIS algoritmu.
+
+## v0.6.5.11 – jednotné zaokrouhlování v celém výstupním řetězci (18. 11. 2026)
+
+- Výpočetní mezivýsledky (`detail`, `summary`, geometrické OOP) si uchovávají plnou přesnost; široký souhrn nyní také pracuje s přesnými hodnotami **až do zápisu výstupu**.
+- Zaokrouhlování na 4 platné číslice, nikdy hrubší než na celé jednotky, je implementováno na **jednom místě v R** (`lib/formatovani_cisel.R`). Hlavní veřejný Excel i webová JSON data z něj dostávají identické zaokrouhlené numerické hodnoty.
+- Původní výjimka ve webové tabulce, která při jediném překryvu nahrazovala chybný souhrn individuální hodnotou, je odstraněna. Případný nesoulad způsobí **zastavení výpočtu před publikací**.
+- V hlavním Excelu mají číselné buňky jednotný formát na konkrétní počet desetinných míst; například 604 bez desetinné čárky, 1,111 se třemi místy. Detailní listy mají stejně zaokrouhlené **zobrazení**, ale uchovávají přesnou číselnou hodnotu.
+- Regresní test `tests/overeni_zaokrouhlovani_v06511.R` kontroluje pravidlo zaokrouhlení, shodu jednotlivých překryvů a kategoriových souhrnů i numerické hodnoty hlavního XLSX proti vloženému JSON webu. GitHub Actions test spouští před výpočtem i po něm.
+
+## v0.6.5.10 – sjednocení přesnosti webu a názvů sloupců (18. 11. 2026)
+
+- Odstraněn duplicitní úvodní odstavec o procentech nad ovládáním; vysvětlení zůstává na začátku metodiky a na samostatném listu uživatelského exportu XLSX.
+- Webová data nově přebírají **nezaokrouhlené** plochy a procenta přímo z geometrického souhrnu a z původních výměr území, nikoli z již zaokrouhleného hlavního Excelu. Vlastní zaokrouhlování probíhá až při zobrazení a exportu.
+- Je-li v kategorii jediný překryv, samostatná plocha i procento vycházejí ze stejných přesných hodnot jako závorka u názvu překrývajícího se území. Při více překryvech zůstává zdrojem skutečná plocha geometrického sjednocení.
+- Záhlaví samostatných plošných sloupců na webu, v uživatelském exportu XLSX i v hlavním výstupu: **„Plocha překryvu s XXX celkem (ha)“**.
+- Aktualizováno číslo verze uváděné ve veřejných metadatech.
+
+## v0.6.5.9 – popisy ploch a procent, odkazy ÚSOP, licence (18. 11. 2026)
+
+- Texty jednotlivých překryvů a geometrického OOP standardně obsahují **plochu v ha i procento plochy lokality v řádku**. Web umožňuje obojí nezávisle skrýt či zobrazit v textových popisech; numerické sloupce zůstávají.
+- Úvodní nápověda důrazně vysvětluje jmenovatel procent a význam podílů OOP.
+- **Kód a odkaz ÚSOP**: klikací kód vede na evidenční kartu podle `URL_USOP` ve vstupních vrstvách AOPK; chybějící odkazy se nedoplňují odhadem. Klikací odkazy také v exportu XLSX.
+- Web: metodika, omezení a atribuce dat AOPK ČR a ČÚZK včetně licencí; uživatelský export XLSX doplněn o samostatný list `Vysvětlivky a licence`.
+- Veřejný Excel generovaný skriptem: sloupec „Kód a odkaz ÚSOP“ je klikací a hlavní souhrn nepřidává duplicitní adresní sloupec; samostatný list s vysvětlivkami a licencemi.
+- README: vysvětlení procent, podrobné omezení týkající se pozemků a staveb tvořících součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS), seznam zkratek.
+
 # Historie změn – Překryvy chráněných území ČR
 
 ## 18. 11. 2026 – úprava veřejné dokumentace

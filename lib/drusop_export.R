@@ -123,22 +123,6 @@ import_drusop_exporty <- function(slozka) {
   out
 }
 
-najdi_oop_v_exportu <- function(exporty, kategorie, kod) {
-  ty <- if (kategorie %in% c("NPR","NPP","PR","PP")) "MZCHU" else
-    if (kategorie %in% c("CHKO","NP")) "VZCHU" else
-    if (kategorie %in% c("EVL","PO","SCHU")) kategorie else ""
-  if (!nzchar(ty)) return(list(oop="",stav="NENI_SAMOSTATNE_V_REGISTRU",zdroj=""))
-  dat <- exporty[[ty]]
-  if (is.null(dat)) return(list(oop="",stav="EXPORT_CHYBI",zdroj=""))
-  sel <- which(dat$kod == as.character(kod))
-  if (!length(sel)) return(list(oop="",stav="KOD_NENALEZEN_V_EXPORTU",zdroj=dat$zdroj[1L]))
-  if (length(sel)!=1L) stop("DR USOP: nejednoznacny kod ",kod," v ",ty)
-  o <- dat$oop[sel]
-  if (is.na(o) || !nzchar(o)) return(list(oop="",stav="OOP_PRAZDNY_V_EXPORTU",zdroj=dat$zdroj[sel]))
-  list(oop=o,stav="OK_EXPORT",zdroj=dat$zdroj[sel])
-}
-
-
 # ============================================================================
 # JEDINY CELOSTATNI EXPORT DR USOP (v0.5.9)
 # ============================================================================

@@ -22,7 +22,7 @@
 .options-indented label.check{margin-right:16px}
 @media(max-width:600px){.category-tree .tree-children{padding-left:9px;margin-left:5px}.category-tree .tree-children.leaves{gap:2px 12px}}
 
-/* v0.6.5.4 — úsporné uspořádání formuláře */
+/* Usporne usporadani formulare */
 .layout{grid-template-columns:minmax(0,0.92fr) minmax(0,1.08fr);gap:12px;align-items:start}
 .panel{padding:12px 14px 10px}
 .panel h2{margin:0 0 7px;font-size:15px}
@@ -59,7 +59,7 @@
 @media(max-width:1100px){.layout{grid-template-columns:1fr}.category-tree .tree-children.top-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.column-options{grid-template-columns:1fr}.category-tree .tree-children.top-groups{grid-template-columns:1fr}.category-tree .top-groups>.tree-node[data-node]{grid-column:auto;grid-row:auto}.category-tree .tree-node.level-2{display:block}.category-tree .tree-node.level-2>.tree-children.leaves{padding-left:10px}.category-tree .top-groups>.tree-node{padding:6px 8px}}
 
-/* v0.6.5.5: klikatelné záhlaví všech datových sloupců */
+/* Klikatelne zahlavi datovych sloupcu */
 .sort-button{display:inline-flex;align-items:center;justify-content:space-between;gap:7px;width:100%;min-width:0;min-height:25px;padding:2px 1px;border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;text-align:inherit;line-height:1.18;white-space:normal;cursor:pointer}
 .sort-button:hover{color:#075f51;text-decoration:underline}
 .sort-button:focus-visible{outline:2px solid #076f5e;border-radius:3px}
@@ -79,32 +79,50 @@ th.numeric .sort-button{justify-content:flex-end;text-align:right}
 .data td.code[data-cat]{border-left:3px solid var(--cat-dark)}
 .data td.name[data-cat]{box-shadow:inset 0 0 0 9999px color-mix(in srgb,var(--cat-light) 44%,transparent),2px 0 4px #253f4f15}
 .data tbody tr:hover td.cat[data-cat]{filter:brightness(.97)}
+
+.explain{margin-top:14px;padding:12px 15px;background:#fff;border:1px solid #d8e3e8;border-radius:9px;font-size:12px;line-height:1.55}
+.explain h2{margin:3px 0 7px}.explain p{margin:6px 0}.explain a{color:#075e52}
+.code-link,.overlap-link{color:#096d60;text-decoration:underline;text-underline-offset:2px;font-weight:650}
+.modal-content .overlap-link{line-height:1.9}
 </style></head><body><main>
 <header class="top"><div><h1>Překryvy chráněných území ČR</h1><p class="muted" id="metadata">Interaktivní sestavení pohledu nad geografickými překryvy</p></div><div class="top-right"><button id="download" class="button primary">↓ Stáhnout zobrazený pohled (XLSX)</button></div></header>
 <div class="layout"><section class="panel"><h2>Řádky · která území zobrazit</h2><div id="rowCategories" class="category-tree"></div><label class="smalllabel" for="selected">Konkrétní území · název nebo kód ÚSOP; více položek odděl středníkem</label><input id="selected" type="text" placeholder="např. Radotínské údolí; 171; Dolní Sázava"><p class="note">Při vyplnění konkrétních území se zobrazí pouze nalezené záznamy v rámci zaškrtnutých kategorií. Kód ÚSOP se hledá přesně; název i jeho část bez ohledu na diakritiku.</p></section>
-<section class="panel"><h2>Sloupce · co zahrnout</h2><div id="globalBulk" class="selection-head"></div><div class="column-options"><div class="option-card"><div id="baseBulk" class="selection-head"></div><div class="options options-indented" id="baseColumns"></div></div><div class="option-card"><div id="metricsBulk" class="selection-head"></div><div class="options options-indented" id="metrics"></div></div></div><div id="colCategories" class="category-tree"></div><p class="note">Plocha a podíl překryvu s kategorií se počítají z geometrického sjednocení průniků, aby se překrývající se referenční polygony nezapočítaly dvakrát. Nuly jsou také zachovány.</p></section></div>
+<section class="panel"><h2>Sloupce · co zahrnout</h2><div id="globalBulk" class="selection-head"></div><div class="column-options"><div class="option-card"><div id="baseBulk" class="selection-head"></div><div class="options options-indented" id="baseColumns"></div></div><div class="option-card"><div id="metricsBulk" class="selection-head"></div><div class="options options-indented" id="metrics"></div></div></div><div id="colCategories" class="category-tree"></div><div class="option-card" style="margin-top:7px"><div class="selection-head"><strong>Údaje v závorkách u názvů překryvů a OOP</strong></div><div class="options" id="descriptionOptions"></div></div><p class="note">Plocha a podíl překryvu s kategorií se počítají z geometrického sjednocení průniků, aby se překrývající se referenční polygony nezapočítaly dvakrát. Nuly jsou také zachovány.</p></section></div>
 <div class="status"><span class="count" id="count"></span><span class="note" id="sortHint" aria-live="polite"></span><span class="pill" id="cols"></span></div>
 <div class="table-wrap" id="tableWrap"><table class="data" id="table"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
 <div class="pager"><span class="note" id="pageInfo"></span><button class="button" id="prev">← Předchozí</button><button class="button" id="next">Další →</button></div>
-<p class="note">Údaje představují geometrický výpočet, nikoli právní závěr o působnosti OOP. Ořez na hranice krajů ČÚZK; PUOS nejsou zahrnuty. V exportu jsou všechny řádky odpovídající výběru, nikoli jen aktuální stránka tabulky.</p>
-</main><div id="cellModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><div class="modal-top"><div><div class="muted" id="modalArea"></div><h2 id="modalTitle">Úplný obsah buňky</h2></div><button type="button" class="button" id="modalCloseTop" aria-label="Zavřít">×</button></div><div class="modal-content" id="modalContent"></div><div class="modal-actions"><button type="button" class="button" id="modalCopy">Kopírovat obsah</button><button type="button" class="button" id="modalClose">Zavřít</button></div></div></div><script id="records" type="application/json">__DATA_JSON__</script><script>
+<section class="explain" id="vysvetlivky"><h2>Metodika, omezení a licence</h2>
+<p><strong>Procenta:</strong> podíl celkové plochy území uvedeného v řádku, kterou pokrývá průnik s daným územím nebo kategorií. U souhrnu za kategorii je plocha průniku sjednocena, takže překryv více objektů téže kategorie nezapočítává stejnou plochu víckrát. Jednotlivé překryvy mezi různými kategoriemi lze sčítat jen opatrně, protože se mohou plošně překrývat.</p>
+<p><strong>Výpis vybraných překryvů:</strong> zobrazuje jen jednotlivá území z právě zaškrtnutých kategorií sloupců. Pokud jsou zapnuté také „Územní obvody RP AOPK“, doplní územně příslušná regionální pracoviště; tato územní působnost se nezapočítává do počtu překryvů chráněných území. Výpis všech překryvů je nezávislý na tomto výběru.</p>
+<p><strong>Územní obvody RP AOPK:</strong> volitelná, standardně skrytá skupina ukazuje překryv území v řádku s úplnými územními obvody regionálních pracovišť AOPK ČR. Každé místo v ČR územně náleží některému RP bez ohledu na to, zda zde AOPK vykonává působnost orgánu ochrany přírody. Výpočet zahrnuje také národní parky, jejich ochranná pásma, vojenské újezdy a území, kde je OOP krajský úřad či správa NP. <strong>Územní příslušnost RP se nesmí zaměnit s příslušností OOP.</strong> V případě vzájemného přesahu dvou RP lze uvést dvě RP; nepatrné geometrické mezery zdrojových hranic nikomu odhadem nepřiřazujeme. Tato skupina se nezapočítává do počtu překryvů chráněných území.</p>
+<p><strong>Geometrické OOP:</strong> výsledek modelového přiřazení orgánů ochrany přírody k částem území. Procenta znamenají podíl plochy území v řádku přiřazený danému úřadu. Zjištění nepředstavuje právně závazné určení příslušného orgánu pro konkrétní správní úkon. Vedlejší geometrické mikrofragmenty menší než 1 m² a současně 0,001 % území zůstávají v detailu, ale ne ve stručném souhrnu.</p>
+<p><strong>Pozemky a stavby, které tvoří součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS), nejsou zohledněny.</strong> Na takových pozemcích a stavbách mohou platit zvláštní pravidla působnosti orgánů ochrany přírody. Model založený jen na zobrazených vrstvách proto může přiřadit nesprávný úřad, a výsledky je nutné před správním použitím ověřit. Vojenské újezdy jako samostatná kategorie jsou zahrnuté.</p>
+<p><strong>Další omezení:</strong> všechny polygony jsou pro výpočty ořezány podle sjednocených krajských hranic ČÚZK. Technické opravy neplatných geometrií nejsou právním určením hranic. Drobné mezery mezi podklady působnosti RP se nepřiřazují odhadem jinému úřadu. Údaje odrážejí použité zdroje a datum výpočtu; mohou se lišit od právně závazného stavu.</p>
+<p><strong>Zdroj a licence dat:</strong> © AOPK ČR – <a href="https://data.nature.cz/" target="_blank" rel="noopener noreferrer">otevřená data AOPK ČR</a> (CC BY 4.0); ČÚZK – <a href="https://www.cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx" target="_blank" rel="noopener noreferrer">RÚIAN a licenční podmínky</a> (CC BY 4.0, © ČÚZK, rok aktuálnosti podle metadat zdroje). Data byla upravena: ořezem, technickou úpravou geometrií, průniky, sjednocením a agregací. Kód aplikace je poskytován pod MIT, nikoli původní geografická data. Podrobnosti: <a href="https://github.com/danlestina/prekryvyCHU" target="_blank" rel="noopener noreferrer">README projektu</a>.</p>
+<p><strong>Odkazy na jednotlivá území:</strong> v seznamech překryvů je každý název s dostupnou evidenční kartou samostatně klikací do DR ÚSOP. V Excelu nelze mít více různých odkazů v jedné buňce, proto je součástí exportu samostatný list „Odkazy na překryvy“ s jedním klikacím názvem na řádek. Odkazy jsou převzaté z atributu URL_USOP, nevytvářejí se odhadem.</p>
+<p>Do exportovaného Excelu se tyto informace ukládají na samostatný list „Vysvětlivky a licence“. Export obsahuje všechny aktuálně vyfiltrované řádky, nikoli jen viditelnou stránku.</p></section>
+</main><div id="cellModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><div class="modal-top"><div><div class="muted" id="modalArea"></div><h2 id="modalTitle">Úplný obsah buňky</h2></div><button type="button" class="button" id="modalCloseTop" aria-label="Zavřít">×</button></div><div class="modal-content" id="modalContent"></div><div class="modal-actions"><button type="button" class="button" id="modalCopy">Kopírovat obsah</button><button type="button" class="button" id="modalClose">Zavřít</button></div></div></div><script id="records" type="application/json">__DATA_JSON__</script><script id="build-info" type="application/json">__BUILD_JSON__</script><script>
 'use strict';
-// Web UI v0.6.5.7: oprava přesných číselných formátů XLSX, bez samotné desetinné čárky.
+// Jedina verze a git commit jsou v metadatech vygenerovanych R skriptem.
 const source=JSON.parse(document.getElementById('records').textContent);
-const categories=['NPR','NPP','PR','PP','NP','CHKO','EVL','PO','OP_NPR','OP_NPP','OP_PR','OP_PP','OP_NP','SCHU','VOJ_UJEZD'];
+const buildInfo=JSON.parse(document.getElementById('build-info').textContent);
+// RP AOPK = samostatny PREKRYV s uplnymi obvody RP, nezavisly na OOP; neni 16. kategorií CHU.
+const targetCategories=['NPR','NPP','PR','PP','NP','CHKO','EVL','PO','OP_NPR','OP_NPP','OP_PR','OP_PP','OP_NP','SCHU','VOJ_UJEZD'];
+const categories=[...targetCategories,'RP_AOPK'];
 // Barvy: syté záhlaví a tlumené pozadí datových buněk stejné kategorie.
 const catPalette={
  NPR:['1D6B49','E3F3E9'],NPP:['32814D','EBF7E8'],PR:['477B50','EFF6E5'],PP:['6A9847','F1F8E7'],
  NP:['1C5C83','E5F1F9'],CHKO:['337AA1','EAF5FC'],
  EVL:['65489B','EFEAF9'],PO:['895CAA','F4ECFB'],
  OP_NPR:['956D1B','FBF3DE'],OP_NPP:['A57924','FAF1D6'],OP_PR:['B48030','FBF1E2'],OP_PP:['B4944D','FCF6E6'],OP_NP:['B56C36','FDF0E5'],
- SCHU:['4A7780','E8F2F4'],VOJ_UJEZD:['6B596A','F2EDF1']
+ SCHU:['4A7780','E8F2F4'],VOJ_UJEZD:['6B596A','F2EDF1'],
+ RP_AOPK:['816048','F8F0E9']
 };
 const catVar=cat=>{const [dark,light]=catPalette[cat]||['526674','F2F6F8'];return `style="--cat-dark:#${dark};--cat-light:#${light}" data-cat="${cat}"`};
-const names={NPR:'NPR',NPP:'NPP',PR:'PR',PP:'PP',EVL:'EVL',PO:'PO',CHKO:'CHKO',NP:'NP',OP_NPR:'OP NPR',OP_NPP:'OP NPP',OP_PR:'OP PR',OP_PP:'OP PP',OP_NP:'OP NP',SCHU:'Smluvní CHÚ',VOJ_UJEZD:'Voj. újezd'};
-const basics=[['area','Plocha území (ha)'],['count','Celkový počet překryvů'],['all','Výpis všech překryvů'],['oop','Geometricky určené OOP']];
+const names={NPR:'NPR',NPP:'NPP',PR:'PR',PP:'PP',EVL:'EVL',PO:'PO',CHKO:'CHKO',NP:'NP',OP_NPR:'OP NPR',OP_NPP:'OP NPP',OP_PR:'OP PR',OP_PP:'OP PP',OP_NP:'OP NP',SCHU:'Smluvní CHÚ',VOJ_UJEZD:'Voj. újezd',RP_AOPK:'Územní obvody RP AOPK'};
+const basics=[['area','Plocha území (ha)'],['count','Celkový počet překryvů'],['all','Výpis všech překryvů'],['selected','Výpis vybraných překryvů'],['oop','Geometricky určené OOP']];
 const metrics=[['count','Počet překryvů'],['names','Názvy překrývajících se území'],['area','Plocha překryvu (ha)'],['pct','Podíl území v překryvu (%)']];
-const state={rowCats:new Set(categories),colCats:new Set(categories),base:new Set(basics.map(x=>x[0])),metrics:new Set(metrics.map(x=>x[0])),page:0,sortKey:null,sortDir:1};
+const state={rowCats:new Set(targetCategories),colCats:new Set(targetCategories),base:new Set(basics.map(x=>x[0]).filter(x=>x!=='selected')),metrics:new Set(metrics.map(x=>x[0])),descArea:true,descPct:true,page:0,sortKey:null,sortDir:1};
 const $=id=>document.getElementById(id);
 // Hierarchie odpovida kategoriim skutecne pritomnym v datech (napr. OP CHKO nema samostatny typ).
 const categoryTree={id:'all',label:'Všechny kategorie',children:[
@@ -121,8 +139,8 @@ const categoryTree={id:'all',label:'Všechny kategorie',children:[
   {id:'VOJ_UJEZD',label:'VÚ'}
 ]};
 function nodeLeaves(node){return node.children?node.children.flatMap(nodeLeaves):[node.id]}
-if(categories.length!==nodeLeaves(categoryTree).length ||
-   categories.some(c=>!nodeLeaves(categoryTree).includes(c)))throw Error('Nesoulad kategorií s hierarchickým výběrem');
+if(targetCategories.length!==nodeLeaves(categoryTree).length ||
+   targetCategories.some(c=>!nodeLeaves(categoryTree).includes(c)))throw Error('Nesoulad cílových kategorií s hierarchickým výběrem');
 const controlRegistry=[];
 function addCheck(host,label,parts,id,bold=false){
   const wrap=document.createElement('label');wrap.className='check';
@@ -154,6 +172,9 @@ function buildCategoryNode(node,parent,set,prefix,depth=0){
 }
 const rowTree=structuredClone(categoryTree);
 const colTree=structuredClone(categoryTree);colTree.label='Všechny kategorie překryvů';
+colTree.children.push({id:'RP_AOPK',label:'Územní obvody RP AOPK'});
+if(categories.length!==nodeLeaves(colTree).length ||
+   categories.some(c=>!nodeLeaves(colTree).includes(c)))throw Error('Nesoulad volitelných kategorií sloupců');
 buildCategoryNode(rowTree,$('rowCategories'),state.rowCats,'rows');
 buildCategoryNode(colTree,$('colCategories'),state.colCats,'cols');
 addCheck($('globalBulk'),'Všechny volitelné sloupce',[
@@ -166,6 +187,12 @@ for(const [id,label] of basics)addCheck($('baseColumns'),label,[{set:state.base,
 addCheck($('metricsBulk'),'Všechny typy údajů o překryvech',
   [{set:state.metrics,keys:metrics.map(x=>x[0])}],'all-metrics',true);
 for(const [id,label] of metrics)addCheck($('metrics'),label,[{set:state.metrics,keys:[id]}],'metric-'+id);
+for(const [prop,label] of [['descArea','Plocha (ha)'],['descPct','Podíl (%)']]){
+ const holder=document.createElement('label');holder.className='check';
+ const box=document.createElement('input');box.type='checkbox';box.checked=true;box.id=prop;
+ holder.append(box,document.createTextNode(label));$('descriptionOptions').append(holder);
+ box.addEventListener('change',()=>{state[prop]=box.checked;render()});
+}
 function syncChecks(){
   for(const {input,parts} of controlRegistry){
     const n=parts.reduce((sum,p)=>sum+p.keys.length,0);
@@ -177,20 +204,79 @@ function syncChecks(){
 }
 $('selected').addEventListener('input',()=>{state.page=0;render()});
 const norm=s=>String(s??'').toLocaleLowerCase('cs').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const drusopLink=url=>{try{const u=new URL(String(url||''));return u.protocol==='https:'&&u.hostname==='drusop.aopk.gov.cz'?u.href:''}catch{return ''}};
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-// Stejna presnost na obrazovce i v XLSX: 4 platne cislice,
-// zaokrouhlovat nejvyse na jednotky. Velmi male nenulove hodnoty nezmizí.
-const decimalPlaces=n=>!Number.isFinite(n)||n===0?0:Math.max(0,3-Math.floor(Math.log10(Math.abs(n))));
-const roundedText=n=>{const v=Number(n??0);if(!Number.isFinite(v))return '';if(v===0)return '0';
-  const d=decimalPlaces(v);return v.toFixed(Math.min(d,100)).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');};
+// Čísla už zaokrouhlil jednotný R modul lib/formatovani_cisel.R.
+// Prohlížeč je pouze zobrazuje a zapisuje do XLSX, NIKDY znovu nezaokrouhluje.
+// Vědecký zápis převedeme do běžného desítkového tvaru (i u mikrofragmentů).
+const roundedText=n=>{
+ const v=Number(n??0);if(!Number.isFinite(v))return '';if(v===0)return '0';
+ const s=String(v);if(!/[eE]/.test(s))return s;
+ const [mant,ex]=s.toLowerCase().split('e');const neg=mant.startsWith('-');
+ const m=neg?mant.slice(1):mant;const digits=m.replace('.','');
+ const integerDigits=m.includes('.')?m.indexOf('.'):m.length;
+ const point=integerDigits+Number(ex);
+ const out=point<=0?'0.'+'0'.repeat(-point)+digits:
+     point>=digits.length?digits+'0'.repeat(point-digits.length):
+     digits.slice(0,point)+'.'+digits.slice(point);
+ return (neg?'-':'')+out;
+};
 const fmt=n=>{const t=roundedText(n);if(!t)return '';const [a,b]=t.split('.');
   return a.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+(b?','+b:'');};
 // OOP v JSON je složený text (úřad: X %). Každé procento zaokrouhlit
 // stejnou funkcí jako samostatná čísla a nenechat v něm původních 8+ míst.
 const formatOop=value=>String(value??'').replace(/(:\s*)(-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?)(\s*%)/g,
   (_,before,num,after)=>before+fmt(Number(num.replace(',','.')))+after);
-const displayValue=(col,row)=>{const raw=col.val(row);return col.num?fmt(raw):col.key==='base-oop'?formatOop(raw):String(raw??'')};
+const description=(ha,pct)=>{const parts=[];
+  if(state.descArea&&Number.isFinite(Number(ha)))parts.push(fmt(ha)+' ha');
+  if(state.descPct&&Number.isFinite(Number(pct)))parts.push(fmt(pct)+' %');
+  return parts.length?' ('+parts.join('; ')+')':'';
+};
+const overlapsText=(items,all=false)=>items.map(x=>
+  (all?String(x.typ||'')+' ':'')+String(x.nazev||'')+description(x.ha,x.pct)).join('; ');
+const oopText=items=>items.map(x=>String(x.nazev||'')+description(x.ha,x.pct)).join('; ');
+// Každá položka je samostatný bezpečně escapovaný odkaz; neznámá URL
+// ponechá název jako text. Údaje v závorkách nejsou součástí odkazu.
+const overlapsHTML=(items,all=false)=>items.map(x=>{
+  const prefix=all?escapeHTML(String(x.typ||'')+' '):'';
+  const name=escapeHTML(String(x.nazev||''));
+  const url=drusopLink(x.url_usop);
+  const clickable=url?`<a class="overlap-link" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer" title="Otevřít kartu v DR ÚSOP">${name}</a>`:name;
+  return prefix+clickable+escapeHTML(description(x.ha,x.pct));
+}).join('; ');
+// Výpis vybraných překryvů respektuje ZATRŽENÉ KATEGORIE SLOUPCŮ;
+// nepočítá znovu geometrii a nikdy nemění celkový počet překryvů CHÚ.
+const selectedOverlapItems=row=>{
+  const protectedAreas=(Array.isArray(row.prekryvy_detaily)?row.prekryvy_detaily:[])
+    .filter(x=>state.colCats.has(x.typ));
+  const rp=state.colCats.has('RP_AOPK')&&Array.isArray(row.rp_aopk_detaily)
+    ?row.rp_aopk_detaily:[];
+  return [...protectedAreas,...rp].sort((a,b)=>catIndex(a.typ)-catIndex(b.typ)||
+    csCollator.compare(String(a.nazev||''),String(b.nazev||'')));
+};
+const overlapItemsForColumn=(col,row)=>{
+  if(col.key==='base-selected')return selectedOverlapItems(row);
+  if(col.key==='base-all')return Array.isArray(row.prekryvy_detaily)?row.prekryvy_detaily:null;
+  if(col.group&&col.key.endsWith('-names')){
+    const group=getCat(row,col.group);
+    return Array.isArray(group.polozky)?group.polozky:null;
+  }
+  return null;
+};
+const displayValue=(col,row)=>{
+ const raw=col.val(row);if(col.num)return fmt(raw);
+ if(col.key==='base-all'&&Array.isArray(row.prekryvy_detaily))return overlapsText(row.prekryvy_detaily,true);
+ if(col.key==='base-selected')return overlapsText(selectedOverlapItems(row),true);
+ if(col.key==='base-oop'&&Array.isArray(row.oop_detaily)&&row.oop_detaily.length)return oopText(row.oop_detaily);
+ if(col.group&&col.key.endsWith('-names')){const x=getCat(row,col.group);
+   if(Array.isArray(x.polozky))return overlapsText(x.polozky);}
+ return col.key==='base-oop'?formatOop(raw):String(raw??'');
+};
 const getCat=(r,c)=> (r.skupiny||[]).find(x=>x.typ===c)||{pocet:0,ha:0,pct:0,seznam:''};
+// Žádná opravná výjimka pro jediný průnik: každý kategoriový souhrn
+// přichází již z R geometrického výpočtu se stejným zaokrouhlováním
+// jako položkové popisy a veřejný Excel. Neshody odhalí kontrola v R.
+const catMeasure=(r,cat,kind)=>getCat(r,cat)[kind];
 // Výchozí pořadí: MZCHÚ (NPR, NPP, PR, PP), VZCHÚ (NP, CHKO), Natura (EVL, PO),
 // jednotlivá OP, SCHÚ a vojenské újezdy. Uvnitř kategorie řadíme území podle názvu.
 const categoryRank=new Map(categories.map((v,i)=>[v,i]));
@@ -243,12 +329,16 @@ function sortableHeader(c){
 
 const tokens=()=> $('selected').value.split(';').map(s=>s.trim()).filter(Boolean);
 function filtered(){return sortedRows(columns())}
-function columns(){const c=[{key:'code',label:'Kód ÚSOP',kind:'code',val:r=>String(r.kod??'')},{key:'cat',label:'Kategorie',kind:'cat',val:r=>r.kategorie},{key:'name',label:'Název území',kind:'name',val:r=>r.nazev}];
-for(const [id,name] of basics)if(state.base.has(id))c.push({key:'base-'+id,label:name,kind:id==='area'||id==='count'?'number-cell':id==='oop'?'oop-cell':'list-cell',num:id==='area'||id==='count',val:r=>({area:r.plocha,count:r.pocet,all:r.prekryvy,oop:r.oop})[id]});
-for(const cat of categories) if(state.colCats.has(cat))for(const [id,label] of metrics)if(state.metrics.has(id))c.push({key:cat+'-'+id,group:cat,label,kind:id==='names'?'list-cell':id==='pct'?'pct-cell':'number-cell',num:id!=='names',val:r=>{const x=getCat(r,cat);return {count:x.pocet,names:x.seznam,area:x.ha,pct:x.pct}[id]}});
+function columns(){const c=[{key:'code',label:'Kód a odkaz ÚSOP',kind:'code',val:r=>String(r.kod??'')},{key:'cat',label:'Kategorie',kind:'cat',val:r=>r.kategorie},{key:'name',label:'Název území',kind:'name',val:r=>r.nazev}];
+for(const [id,name] of basics)if(state.base.has(id))c.push({key:'base-'+id,label:name,kind:id==='area'||id==='count'?'number-cell':id==='oop'?'oop-cell':'list-cell',num:id==='area'||id==='count',val:r=>({area:r.plocha,count:r.pocet,all:r.prekryvy,selected:overlapsText(selectedOverlapItems(r),true),oop:r.oop})[id]});
+for(const cat of categories) if(state.colCats.has(cat))for(const [id,label] of metrics)if(state.metrics.has(id))c.push({key:cat+'-'+id,group:cat,label:cat==='RP_AOPK'?(id==='count'?'Počet překrývajících RP AOPK':id==='names'?'Názvy územně příslušných RP':id==='area'?'Plocha překryvu s územními obvody RP AOPK celkem (ha)':'Podíl území v obvodech RP AOPK (%)'):(id==='area'?`Plocha překryvu s ${names[cat]} celkem (ha)`:label),kind:id==='names'?'list-cell':id==='pct'?'pct-cell':'number-cell',num:id!=='names',val:r=>{const x=getCat(r,cat);return {count:x.pocet,names:x.seznam,area:catMeasure(r,cat,'ha'),pct:catMeasure(r,cat,'pct')}[id]}});
 return c}
 function td(cell,c,idx){const display=displayValue(c,cell);const cat=c.key==='cat'||c.key==='code'||c.key==='name'?catVar(cell.kategorie):'';
- return `<td data-col="${idx}" tabindex="0" title="Kliknutím zobrazit celý obsah" class="${escapeHTML(c.kind)} ${c.num?'numeric':''}" ${cat}>${escapeHTML(display)}</td>`}
+ const safeUrl=drusopLink(cell.url_usop);
+ const items=overlapItemsForColumn(c,cell);
+ const shown=items?overlapsHTML(items,c.key==='base-all'||c.key==='base-selected'):
+   c.key==='code'&&safeUrl?`<a class="code-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Otevřít evidenční kartu v DR ÚSOP">${escapeHTML(display)}</a>`:escapeHTML(display);
+ return `<td data-col="${idx}" tabindex="0" title="Kliknutím zobrazit celý obsah" class="${escapeHTML(c.kind)} ${c.num?'numeric':''}" ${cat}>${shown}</td>`}
 function render(){syncChecks();const cols=columns();if(state.sortKey&&!cols.some(c=>c.key===state.sortKey)){state.sortKey=null;state.sortDir=1}const rows=sortedRows(cols),len=100,max=Math.max(0,Math.ceil(rows.length/len)-1);state.page=Math.min(state.page,max);
 const first=cols.filter(x=>!x.group),grouped=categories.filter(c=>cols.some(x=>x.group===c));
 const top=`<tr>${first.map(x=>`<th class="base-head ${x.kind} ${x.num?'numeric':''}" rowspan="2" aria-sort="${state.sortKey===x.key?(state.sortDir===1?'ascending':'descending'):'none'}">${sortableHeader(x)}</th>`).join('')}${grouped.map(g=>`<th class="group" colspan="${cols.filter(x=>x.group===g).length}" ${catVar(g)}>${escapeHTML(names[g])}</th>`).join('')}</tr>`;
@@ -266,7 +356,9 @@ function showCell(cell){const tr=cell.closest('tr');const rowIndex=Array.prototy
   currentCellText=displayValue(c,r);focusBeforeModal=document.activeElement;
   $('modalArea').textContent=String(r.kod??'')+' · '+String(r.nazev??'');
   $('modalTitle').textContent=(c.group?names[c.group]+' – ':'')+c.label;
-  $('modalContent').textContent=currentCellText||'(prázdná buňka)';
+  const items=overlapItemsForColumn(c,r);
+  if(items)$('modalContent').innerHTML=items.length?overlapsHTML(items,c.key==='base-all'||c.key==='base-selected'):'(prázdná buňka)';
+  else $('modalContent').textContent=currentCellText||'(prázdná buňka)';
   $('cellModal').classList.remove('hidden');$('modalCloseTop').focus();
 }
 function hideCell(){$('cellModal').classList.add('hidden');focusBeforeModal?.focus?.()}
@@ -278,7 +370,7 @@ $('thead').addEventListener('click',e=>{const b=e.target.closest('button[data-so
   state.page=0;
   const x=$('tableWrap').scrollLeft;render();$('tableWrap').scrollLeft=x;
 });
-$('tbody').addEventListener('click',e=>{const td=e.target.closest('td[data-col]');if(td)showCell(td)});
+$('tbody').addEventListener('click',e=>{if(e.target.closest('a'))return;const td=e.target.closest('td[data-col]');if(td)showCell(td)});
 $('tbody').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('td[data-col]')){e.preventDefault();showCell(e.target)}});
 $('modalClose').onclick=hideCell;$('modalCloseTop').onclick=hideCell;
 $('cellModal').addEventListener('click',e=>{if(e.target===$('cellModal'))hideCell()});
@@ -292,22 +384,89 @@ const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)
 function zip(parts){let ofs=0,locals=[],central=[];for(const [name,blob] of parts){const data=enc.encode(blob),nb=enc.encode(name),crc=crc32(data),lh=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...nb]);locals.push(lh,data);central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(ofs),...nb]));ofs+=lh.length+data.length}let cd=central.reduce((a,b)=>a+b.length,0);return new Blob([...locals,...central,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(parts.length),...u16(parts.length),...u32(cd),...u32(ofs),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 const xml=s=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function letters(i){let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
+// Excel dovoluje max. 32767 znaku na bunku. Dlouhe seznamy
+// rozdelime na polozkach ("; ") do pokracovacich sloupcu, BEZ ZTRATY DAT.
+function excelChunks(value,max=30000){
+ let z=String(value??'');const out=[];
+ while(z.length>max){
+  const i=z.lastIndexOf('; ',max);
+  if(i<=0)throw Error('Jednotlivý záznam je delší než limit buňky XLSX. Výpis nebyl zkrácen; export je zastaven.');
+  out.push(z.slice(0,i));z=z.slice(i+2);
+ }
+ out.push(z);return out;
+}
+// Standardní XLSX dovoluje jeden hyperlink na buňku. Vytvoříme proto
+// jeden řádek na každé jednotlivé překrývající se území, s klikacím názvem.
+function overlapLinksSheet(rows,linkStyle){
+ const fields=[
+  ['Kód ÚSOP území v řádku',19],['Název území v řádku',37],
+  ['Kategorie překryvu',22],['Kód ÚSOP překryvu',20],
+  ['Překrývající se území – odkaz DR ÚSOP',45],
+  ['Plocha jednotlivého překryvu (ha)',20],
+  ['Podíl z území v řádku (%)',20],['URL DR ÚSOP',68]
+ ];
+ const links=[],xmlRows=['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+fields.map(([_,w],i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>'];
+ const addText=(col,row,value,linked=false)=>`<c r="${letters(col)}${row}" s="${linked?linkStyle:33}" t="inlineStr"><is><t>${xml(value)}</t></is></c>`;
+ const addNumber=(col,row,value)=>{
+   const repr=roundedText(value),fraction=repr.match(/\.(\d+)$/);
+   const digits=fraction?fraction[1].length:0;
+   return `<c r="${letters(col)}${row}" s="${digits<=30?2+digits:33}" t="${digits<=30?'n':'inlineStr'}">${digits<=30?`<v>${repr}</v>`:`<is><t>${xml(repr)}</t></is>`}</c>`;
+ };
+ const addLink=(cell,url)=>{const safe=drusopLink(url);if(safe)links.push([cell,safe])};
+ xmlRows.push('<row r="1" ht="46" customHeight="1">'+fields.map(([label],i)=>`<c r="${letters(i)}1" s="1" t="inlineStr"><is><t>${xml(label)}</t></is></c>`).join('')+'</row>');
+ let lineNumber=1;
+ for(const area of rows)for(const item of (area.prekryvy_detaily||[])){
+   lineNumber++;
+   if(lineNumber>1048576)throw Error('List odkazů přesahuje maximální počet řádků Excelu.');
+   const url=drusopLink(item.url_usop),areaUrl=drusopLink(area.url_usop);
+   const vals=[area.kod,area.nazev,item.typ,item.kod,item.nazev];
+   let row='<row r="'+lineNumber+'">';
+   for(let c=0;c<5;c++)row+=addText(c,lineNumber,vals[c],c===0?!!areaUrl:c===4?!!url:false);
+   row+=addNumber(5,lineNumber,item.ha)+addNumber(6,lineNumber,item.pct)+addText(7,lineNumber,url);
+   row+='</row>';xmlRows.push(row);
+   if(areaUrl)addLink('A'+lineNumber,areaUrl);
+   if(url)addLink('E'+lineNumber,url);
+ }
+ xmlRows.push('</sheetData><autoFilter ref="A1:H'+lineNumber+'"/>');
+ if(links.length)xmlRows.push('<hyperlinks>'+links.map(([cell],i)=>`<hyperlink ref="${cell}" r:id="rId${i+1}"/>`).join('')+'</hyperlinks>');
+ xmlRows.push('</worksheet>');
+ const rels=links.length?['xl/worksheets/_rels/sheet3.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+links.map(([,url],i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xml(url)}" TargetMode="External"/>`).join('')+'</Relationships>']:null;
+ return {worksheet:xmlRows.join(''),rels,count:lineNumber-1};
+}
 function xlsx(rows,cols){
+ // Každá kategorie používá dva fill a 34 style (1 hlavička, 2 texty, 31 čísel).
+ const firstFill=4,firstHeaderStyle=34,firstTextStyle=34+categories.length,
+       firstGroupTextStyle=firstTextStyle+categories.length,
+       firstGroupNumberStyle=firstGroupTextStyle+categories.length,
+       guideStyle=firstGroupNumberStyle+categories.length*31,linkStyle=guideStyle+1;
+ const expanded=[];
+ for(const c of cols){
+  if(c.num){expanded.push(c);continue;}
+  const parts=rows.map(r=>excelChunks(displayValue(c,r)));
+  const maxParts=parts.reduce((m,z)=>Math.max(m,z.length),1);
+  for(let k=0;k<maxParts;k++) expanded.push({...c,
+    label:k===0?c.label:c.label+' (pokračování '+(k+1)+')',
+    _excel_values:parts.map(p=>p[k]??''),_excel_part:k});
+ }
+ cols=expanded;
+ if(cols.length>16384)throw Error('Překročen limit počtu sloupců Excelu.');
  const widths=cols.map(c=>c.kind==='code'?9:c.kind==='cat'?13:c.kind==='name'?32:c.kind==='list-cell'||c.kind==='oop-cell'?46:c.kind==='pct-cell'?11:12);
  const cs=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
- const xmlRows=['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>'+cs+'</cols><sheetData>'];
+ const xmlRows=['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>'+cs+'</cols><sheetData>'];
  const indexForCat=cat=>Math.max(0,categories.indexOf(cat));
+ const codeLinks=[];
  // 0 default; 1 základní hlavička; 2–32 čísla; 33 text;
  // 34–48 barevná hlavička; 49–63 štítek kategorie;
  // 64–78 barevná textová pole; 79–543 barevná číselná pole.
  let line='<row r="1" ht="42" customHeight="1">';
- cols.forEach((c,i)=>{const style=c.group?34+indexForCat(c.group):1;
+ cols.forEach((c,i)=>{const style=c.group?firstHeaderStyle+indexForCat(c.group):1;
    line+=`<c r="${letters(i)}1" s="${style}" t="inlineStr"><is><t>${xml(c.group?names[c.group]+' – '+c.label:c.label)}</t></is></c>`});
  xmlRows.push(line+'</row>');
  for(let j=0;j<rows.length;j++){
   const r=rows[j];line=`<row r="${j+2}">`;
   for(let i=0;i<cols.length;i++){
-   const c=cols[i],v=c.val(r),ref=letters(i)+(j+2),catIndex=indexForCat(c.group),catCell=c.key==='cat';
+   const c=cols[i],v=c._excel_values?c._excel_values[j]:c.val(r),ref=letters(i)+(j+2),catIndex=indexForCat(c.group),catCell=c.key==='cat';
+   if(c.key==='code'&&(!c._excel_part)&&drusopLink(r.url_usop))codeLinks.push([ref,drusopLink(r.url_usop)]);
    if(c.num&&Number.isFinite(Number(v))&&v!==''&&v!==null&&v!==undefined){
     const raw=Number(v),rounded=roundedText(raw);
     // Po zaokrouhlení rozhoduje SKUTEČNÝ počet desetinných číslic ve výsledku.
@@ -315,17 +474,21 @@ function xlsx(rows,cols){
     // Nepoužívat 0.###: Excel může zobrazit samotnou desetinnou čárku (604,).
     const fraction=rounded.match(/\.(\d+)$/);
     const actualDecimals=fraction?fraction[1].length:0;
-    if(actualDecimals<=30){const style=c.group?79+catIndex*31+actualDecimals:2+actualDecimals;line+=`<c r="${ref}" s="${style}" t="n"><v>${rounded}</v></c>`}
-    else{const style=c.group?64+catIndex:33;line+=`<c r="${ref}" s="${style}" t="inlineStr"><is><t>${xml(rounded)}</t></is></c>`}
+    if(actualDecimals<=30){const style=c.group?firstGroupNumberStyle+catIndex*31+actualDecimals:2+actualDecimals;line+=`<c r="${ref}" s="${style}" t="n"><v>${rounded}</v></c>`}
+    else{const style=c.group?firstGroupTextStyle+catIndex:33;line+=`<c r="${ref}" s="${style}" t="inlineStr"><is><t>${xml(rounded)}</t></is></c>`}
    }else{
-    let value=displayValue(c,r);if(value.length>32760)value=value.slice(0,32730)+'… [výpis zkrácen pro limit Excelu]';
-    const style=catCell?49+indexForCat(r.kategorie):c.group?64+catIndex:33;
+    let value=c._excel_values?c._excel_values[j]:displayValue(c,r);
+    if(value.length>32767)throw Error('Překročen limit 32767 znaků XLSX bez možnosti bezpečného dělení.');
+    const style=c.key==='code'&&drusopLink(r.url_usop)?linkStyle:catCell?firstTextStyle+indexForCat(r.kategorie):c.group?firstGroupTextStyle+catIndex:33;
     line+=`<c r="${ref}" s="${style}" t="inlineStr"><is><t>${xml(value)}</t></is></c>`;
    }
   }
   xmlRows.push(line+'</row>');
  }
- xmlRows.push('</sheetData><autoFilter ref="A1:'+letters(cols.length-1)+(rows.length+1)+'"/></worksheet>');
+ xmlRows.push('</sheetData>');
+ xmlRows.push('<autoFilter ref="A1:'+letters(cols.length-1)+(rows.length+1)+'"/>');
+ if(codeLinks.length)xmlRows.push('<hyperlinks>'+codeLinks.map(([cell],i)=>`<hyperlink ref="${cell}" r:id="rId${i+1}"/>`).join('')+'</hyperlinks>');
+ xmlRows.push('</worksheet>');
  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>',
    '<fill><patternFill patternType="solid"><fgColor rgb="FF245365"/></patternFill></fill>',
    '<fill><patternFill patternType="solid"><fgColor rgb="FFF7F9FA"/></patternFill></fill>'];
@@ -344,21 +507,51 @@ function xlsx(rows,cols){
  for(let i=0;i<categories.length;i++)baseStyles.push(xf(0,5+2*i,2));
  for(let i=0;i<categories.length;i++)baseStyles.push(xf(0,5+2*i));
  for(let i=0;i<categories.length;i++)for(let d=0;d<=30;d++)baseStyles.push(xf(164+d,5+2*i,0,true));
+ // Indexy stylů níže se odvíjejí od počtu kategorií včetně volitelného RP AOPK.
+ // Style 33+34*N: vysvětlivky, následující styl: klikací kód ÚSOP.
+ baseStyles.push('<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"><alignment wrapText="1" vertical="center"/></xf>');
+ baseStyles.push('<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center"/></xf>');
  const stylesXml='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
   '<numFmts count="31">'+Array.from({length:31},(_,d)=>`<numFmt numFmtId="${164+d}" formatCode="${d?'0.'+'0'.repeat(d):'0'}"/>`).join('')+'</numFmts>'+
-  '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF253740"/><name val="Calibri"/></font></fonts>'+
+  '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF253740"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF096D60"/><name val="Calibri"/></font></fonts>'+
   `<fills count="${fills.length}">${fills.join('')}</fills>`+
   '<borders count="2"><border/><border><bottom style="thin"><color rgb="FFDCE6EA"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs>'+
   `<cellXfs count="${baseStyles.length}">${baseStyles.join('')}</cellXfs>`+
   '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
- const parts=[['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+ const guideRows=[
+  ['VYSVĚTLIVKY K VÝSLEDKŮM',''],
+  ['Jak číst procento','Podíl celkové plochy území v řádku, který je v překryvu s územím nebo kategorií uvedenou ve sloupci. Jmenovatelem je vždy plocha území v řádku. Např. 20 ha z území o 100 ha = 20 %.'],
+  ['Geometricky určený OOP','Procento znamená podíl plochy území v řádku přiřazený příslušnému orgánu ochrany přírody, nikoli procento jeho správního obvodu.'],
+  ['Výpis vybraných překryvů','Zobrazuje jednotlivé překryvy jen ze zaškrtnutých kategorií sloupců. Je samostatně vypínatelný a výchozí nastavení jej nezobrazuje. Výpis všech překryvů se výběrem nemění.'],
+  ['Územní obvody RP AOPK','Přímý plošný překryv každého území v řádku s úplnými obvody RP AOPK ČR. Vychází z GIS vrstvy AOPK/16 a zahrnuje také NP, OP NP, vojenské újezdy i území s OOP kraj či správa NP. Územní přiřazení RP není určení věcné působnosti AOPK jako OOP. Skupina se nezapočítává do počtu chráněných území. Drobné rozdíly geometrických hranic nevytvářejí fiktivní přiřazení.'],
+  ['Údaje v závorkách','V současném nastavení zobrazení: '+(state.descArea?'plocha (ha)':'bez plochy')+'; '+(state.descPct?'podíl (%)':'bez procent')+'.'],
+  ['Verze zdrojového kódu',buildInfo.verze+'; git commit: '+buildInfo.git_commit],
+  ['Datum výpočtu',buildInfo.datum_vypoctu+'; '+(buildInfo.test?'TESTOVACÍ VÝPOČET':'úplný výpočet ČR')],
+  ['Plocha za kategorii','Součet je plochou geometrického sjednocení průniků v rámci jedné kategorie, nikoli jednoduchým součtem všech jednotlivých polygonů.'],
+  ['Kód a odkaz ÚSOP','Klikací kódy i názvy překrývajících se území otevírají evidenční kartu DR ÚSOP. Odkazy se přebírají z URL_USOP; chybějící se neodhadují. Excel podporuje jeden odkaz na buňku, proto je k dispozici list Odkazy na překryvy.'],
+  ['Omezení – obrana státu','Pozemky a stavby tvořící součást objektů důležitých pro obranu státu mimo vojenské újezdy (PUOS) nejsou zohledněny. Platí pro ně možné odlišnosti v působnosti orgánů ochrany přírody, takže model může přiřadit nesprávný úřad.'],
+  ['Omezení – geometrie','Území jsou oříznuta na sjednocenou hranici krajů ČÚZK. Technické opravy geometrií nejsou právním potvrzením správnosti hranic; drobné mezery působnosti RP se neodhadují.'],
+  ['Právní závaznost','Jde o analytický geometrický výpočet; ne o úřední rozhodnutí, úplnou evidenci ani závazné určení příslušného orgánu pro konkrétní řízení.'],
+  ['Zaokrouhlování','Čtyři platné číslice, nejvýše zaokrouhlování na celé jednotky. V detailu mohou být geometrické mikrofragmenty.'],
+  ['Zdroj AOPK ČR','© AOPK ČR, otevřená geografická data, CC BY 4.0. https://data.nature.cz/'],
+  ['Zdroj ČÚZK','ČÚZK, rok aktuálnosti podle datové sady; otevřená data RÚIAN, CC BY 4.0. https://www.cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx'],
+  ['Úpravy zdrojů','Geometrický ořez na ČR, technické úpravy neplatných geometrií, průniky, sjednocení, agregace, výpočet modelu působnosti OOP.'],
+  ['Licence programu','Software pod MIT; licence MIT se nevztahuje na původní data AOPK ČR a ČÚZK.'],
+  ['Projekt','https://github.com/danlestina/prekryvyCHU']
+ ];
+ const guideXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="112" customWidth="1"/></cols><sheetData>'+guideRows.map((row,i)=>`<row r="${i+1}" ht="${i===0?31:60}" customHeight="1">`+row.map((v,j)=>`<c r="${letters(j)}${i+1}" s="${i===0?1:j===0?33:guideStyle}" t="inlineStr"><is><t>${xml(v)}</t></is></c>`).join('')+'</row>').join('')+'</sheetData></worksheet>';
+ const linkSheet=overlapLinksSheet(rows,linkStyle);
+ const hyperlinkRelations=codeLinks.length?['xl/worksheets/_rels/sheet1.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+codeLinks.map((pair,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xml(pair[1])}" TargetMode="External"/>`).join('')+'</Relationships>']:null;
+ const parts=[['[Content_Types].xml' ,'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
  ['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
- ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Vybraný pohled" sheetId="1" r:id="rId1"/></sheets></workbook>'],
- ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
- ['xl/worksheets/sheet1.xml',xmlRows.join('')],['xl/styles.xml',stylesXml]];
+ ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Vybraný pohled" sheetId="1" r:id="rId1"/><sheet name="Vysvětlivky a licence" sheetId="2" r:id="rId3"/><sheet name="Odkazy na překryvy" sheetId="3" r:id="rId4"/></sheets></workbook>'],
+ ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>'],
+ ['xl/worksheets/sheet1.xml',xmlRows.join('')],['xl/worksheets/sheet2.xml',guideXml],['xl/worksheets/sheet3.xml',linkSheet.worksheet],['xl/styles.xml',stylesXml]];
+ if(hyperlinkRelations)parts.push(hyperlinkRelations);
+ if(linkSheet.rels)parts.push(linkSheet.rels);
  return zip(parts)
 }
 $('download').onclick=()=>{const b=$('download'),rows=filtered(),cols=columns();if(!rows.length){alert('Není vybráno žádné území.');return}b.disabled=true;b.textContent='Připravuji XLSX…';setTimeout(()=>{try{const blob=xlsx(rows,cols),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='prekryvy_vybrany_pohled.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000)}catch(e){alert('Export XLSX selhal: '+e.message)}finally{b.disabled=false;b.textContent='↓ Stáhnout zobrazený pohled (XLSX)'}},30)};
-$('metadata').textContent='Úplný výpočet ČR · '+source.length.toLocaleString('cs-CZ')+' území · geometrické překryvy a působnost OOP';
+$('metadata').textContent=(buildInfo.test?'TEST':'Úplný výpočet ČR')+' · '+source.length.toLocaleString('cs-CZ')+' území · výpočet '+buildInfo.datum_vypoctu+' · verze '+buildInfo.verze+' · commit '+buildInfo.git_commit;
 render();
 </script></body></html>

@@ -9,9 +9,11 @@ on:
 # Zde se zveřejňují jen výsledky `--mode=public`.
 # Interní diagnostika se nikam do GitHub Pages NEKOPÍRUJE.
 permissions:
-  contents: write    # umožní založit datovaný Release
-  pages: write
-  id-token: write
+  contents: read    # vypocet/stahovani cizich dat nema pravo zapisovat do repo
+
+env:
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
 
 concurrency:
   group: "tydenni-prekryvy-pages"
@@ -50,6 +52,14 @@ jobs:
         run: Rscript -e "invisible(parse(file='prekryvy_uzemi.R')); cat('SYNTAXE OK\n')"
       - name: Rychlé geometrické testy
         run: Rscript prekryvy_uzemi.R --self-test-geometrie=true
+      - name: Regresní test kompetenčních pravidel OOP
+        run: Rscript tests/overeni_oop_pravidel.R
+      - name: Regresní test pravidla zaokrouhlování
+        run: Rscript tests/overeni_zaokrouhlovani_v06511.R
+      - name: Regresní test úplných územních obvodů RP AOPK
+        run: Rscript tests/overeni_vyberu_rp_v06514.R
+      - name: Regresní test výpisu vybraných překryvů
+        run: node tests/overeni_vyberu_rp_v06514.js
       - name: Úplný výpočet pro celou ČR
         shell: bash
         run: |
@@ -60,6 +70,30 @@ jobs:
             --cache-dir=cache \
             --site-dir=site \
             --out="vystupy/prekryvy_$(date -u +%Y-%m-%d).xlsx"
+      - name: Ověření číselné shody hlavního Excelu a webu
+        shell: bash
+        run: |
+          xlsx=$(find vystupy -maxdepth 1 -type f -name '*.xlsx' -print -quit)
+          test -n "$xlsx"
+          Rscript tests/overeni_zaokrouhlovani_v06511.R "$xlsx" site/index.html
+      - name: Ověření jednotné verze, Git commitu a data výpočtu
+        shell: bash
+        run: |
+          xlsx=$(find vystupy -maxdepth 1 -type f -name '*.xlsx' -print -quit)
+          test -n "$xlsx"
+          Rscript tests/overeni_metadat_v06512.R "$xlsx" site/manifest.json site/index.html
+      - name: Ověření úplných obvodů RP proti detailu a webu
+        shell: bash
+        run: |
+          xlsx=$(find vystupy -maxdepth 1 -type f -name '*.xlsx' -print -quit)
+          test -n "$xlsx"
+          Rscript tests/overeni_vyberu_rp_v06514.R "$xlsx" site/index.html
+      - name: Ověření odkazů DR ÚSOP na jednotlivé překryvy
+        shell: bash
+        run: |
+          xlsx=$(find vystupy -maxdepth 1 -type f -name '*.xlsx' -print -quit)
+          test -n "$xlsx"
+          Rscript tests/overeni_odkazu_v06513.R site/index.html "$xlsx"
       # Nepublikujeme obrovské dočasné soubory. Limit 250 MB drží
       # přenosy a skladování Actions cache v rozumné míře.
       - name: Kontrola velikosti cache
@@ -106,20 +140,20 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - name: Archivní datovaný Release s úplným XLSX
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          tag="data-$(date -u +%Y-%m-%d)"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" vystupy/*.xlsx \
-              --title="Překryvy CHÚ – $(date -u +%Y-%m-%d)" \
-              --notes="Automatický úplný přepočet. Metodika a datové zdroje uvnitř XLSX. PUOS a drobné nesoulady RP viz disclaimer."
-          fi
+      - name: Předání ověřeného XLSX samostatnému Release jobu
+        uses: actions/upload-artifact@v4
+        with:
+          name: verejne-xlsx
+          path: vystupy/*.xlsx
+          if-no-files-found: error
+          retention-days: 7
   publikace:
     needs: vypocet
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -127,3 +161,27 @@ jobs:
       - name: Zveřejnění stránky
         id: deploy
         uses: actions/deploy-pages@v4
+
+  release:
+    needs: vypocet
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Stažení ověřeného veřejného XLSX
+        uses: actions/download-artifact@v4
+        with:
+          name: verejne-xlsx
+          path: vystupy
+      - name: Datovaný Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          tag="data-$(date -u +%Y-%m-%d)"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" vystupy/*.xlsx \
+              --title="Překryvy CHÚ – $(date -u +%Y-%m-%d)" \
+              --notes="Úplný přepočet: metodika a zdroje v XLSX. Kompetence OOP jsou modelem, PUOS není zahrnuto."
+          fi
