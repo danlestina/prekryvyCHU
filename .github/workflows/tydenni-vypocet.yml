@@ -22,6 +22,7 @@ concurrency:
 jobs:
   vypocet:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Získání zdrojového kódu
         uses: actions/checkout@v4
@@ -60,6 +61,8 @@ jobs:
         run: Rscript tests/overeni_vyberu_rp_v06514.R
       - name: Regresní test výpisu vybraných překryvů
         run: node tests/overeni_vyberu_rp_v06514.js
+      - name: Regresní test dávkových odkazů Excelu
+        run: Rscript tests/overeni_xlsx_davkove_v06517.R
       - name: Úplný výpočet pro celou ČR
         shell: bash
         run: |

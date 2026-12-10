@@ -1,3 +1,13 @@
+## v0.6.5.17 – optimalizace tvorby XLSX a měření času (10. 12. 2026)
+
+- Analýza běhu 9. 12. 2026: geometrie 6 min 44 s, OOP/RP 23 min 25 s, krok XLSX přes 5 h 26 min a následné ukončení limitem GitHub Actions. Hlášení „Ukládám XLSX“ zahrnovalo i *sestavování* jednotlivých listů, nikoli jen finální `saveWorkbook()`.
+- `openxlsx::writeFormula()` zapisuje vzorce HYPERLINK dávkově po souvislých řádcích, nejvýše 2000 na dávku. Neplatné a chybějící odkazy zůstávají bez hyperlinku.
+- Odstraněno globální `addStyle(...gridExpand=TRUE,stack=TRUE)` přes každou buňku velkých tabulek; zalamují se jen textové sloupce obsahující dlouhé seznamy.
+- Číselné formáty zachovávají pravidlo 4 platných číslic a barvy kategorií, ale nejsou na statisících buněk draze skládány s předchozími styly (`stack=FALSE`).
+- Nový rychlý regresní test dávkového zápisu odkazů před úplným výpočtem. Nové časové logy po zápisu dat, stylech, hyperlinkech a každém dokončeném listu i při finálním ukládání XLSX; GitHub workflow má `timeout-minutes: 120`, aby nehospodárný běh zbytečně nezabral šest hodin.
+- Věcné GIS výpočty a model OOP/RP beze změny. Výkonnostní oprava vyžaduje ostrý běh, protože zde není nainstalovaný R; časy, správné odkazy a hodnoty se musí potvrdit kontrolními testy před publikací.
+- Požadované terminologické sjednocení „působnost RP AOPK / příslušný OOP“ a uspořádání kategorií bezprostředně před názvy tabulek zůstávají na další funkční aktualizaci; tato verze je izolovaná výkonová oprava.
+
 ## v0.6.5.16 – oprava geometrického autotestu 7/10 (9. 12. 2026)
 
 - Opraven falešný pád GitHub Actions v autotestu `7/10`: fiktivní polygony s kódy `NP_TEST` a `CHKO_TEST` vyvolávaly kontrolu úplnosti **reálné** celostátní evidence (čtyři NP a dvě zvláštní CHKO), kterou z principu nemohly splnit.

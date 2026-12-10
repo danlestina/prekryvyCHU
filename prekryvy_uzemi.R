@@ -2792,6 +2792,9 @@ barvy_kategorii <- c(
   OP_NPR="E0EBC8", OP_NPP="F6E6CD", OP_PR="D5E8EE", OP_PP="EAD9DE",
   OP_NP="D8DFD0", SCHU="E9DFCA", VOJ_UJEZD="D7E0E9")
 write_sheet <- function(sheet, data) {
+  cas_list <- proc.time()[["elapsed"]]
+  message("XLSX: začínám list ", sheet, " (", nrow(data), " řádků, ",
+          ncol(data), " sloupců)")
   openxlsx::addWorksheet(book,sheet)
   # Linky se odvozují výhradně z URL_USOP ve vstupních datech AOPK.
   # Pokud zdroj odkaz neposkytuje (např. vojenské újezdy), nevymýšlíme ho.
@@ -2834,6 +2837,8 @@ write_sheet <- function(sheet, data) {
   data <- popisne_hlavicky(data)
   openxlsx::writeData(book,sheet,data,withFilter=nrow(data)>0)
   nc <- ncol(data); nr <- nrow(data)
+  message("XLSX: ", sheet, " – zapsána data (",
+          round(proc.time()[["elapsed"]]-cas_list,1), " s)")
   if (!nc) return(invisible(NULL))
   # Ukotveni prvniho radku a soucasne prvnich dvou sloupcu – bunka C2.
   openxlsx::freezePane(book,sheet,firstActiveRow=2L,firstActiveCol=3L)
@@ -2850,11 +2855,19 @@ write_sheet <- function(sheet, data) {
   }
   openxlsx::setRowHeights(book,sheet,rows=seq_len(nr+1L),heights=25)
   openxlsx::setRowHeights(book,sheet,rows=1,heights=64)
-  # Zajistime, ze text neprizpusobi vysku radku a dlouhy text je oznacen
-  # zalomenim. Pri otevreni v Excelu lze vysku radku zvetsit rucne.
-  openxlsx::addStyle(book,sheet,
-    style=openxlsx::createStyle(wrapText=TRUE, valign="center"),
-    rows=seq_len(nr+1L),cols=seq_len(nc),gridExpand=TRUE,stack=TRUE)
+  # DŮLEŽITÉ PRO VÝKON: NEAPLIKOVAT stack=TRUE NA CELOU MŘÍŽKU!
+  # U hlavního souhrnu jde o statisíce buněk a kombinování jejich stylů
+  # při každém addStyle může trvat hodiny. Zalomení stačí jen u textových
+  # sloupců s dlouhými seznamy; řádky stále mají pevnou výšku 25 bodů.
+  sloupce_zalamovani <- which(grepl(
+    "^vsechny_prekryvy|_nazvy_a_plochy|^OOP_souhrn$|^OOP_DRUSOP$|^OOP_pouze_|^DRUSOP_nazev$|^hodnota$|^zdroj_a_stazeni$|^prekryv_nazev$",
+    puvodni_nazvy))
+  if (nr && length(sloupce_zalamovani)) {
+    openxlsx::addStyle(book,sheet,
+      style=openxlsx::createStyle(wrapText=TRUE,valign="center"),
+      rows=seq.int(2L,nr+1L),cols=sloupce_zalamovani,
+      gridExpand=TRUE,stack=FALSE)
+  }
   # Barevne bloky pouze v hlavnim souhrnu. Barva pokryje pocet,
   # nekracene seznamy (vcetne _2, _3), plochu i procenta.
   if (sheet=="Souhrn_po_uzemich") {
@@ -2869,6 +2882,7 @@ write_sheet <- function(sheet, data) {
     }
   }
   header <- openxlsx::createStyle(textDecoration="bold",valign="center",
+                                   wrapText=TRUE,
                                    border="Bottom",borderColour="#8D9CA7")
   openxlsx::addStyle(book,sheet,style=header,rows=1,cols=seq_len(nc),
                      gridExpand=TRUE,stack=TRUE)
@@ -2879,10 +2893,17 @@ write_sheet <- function(sheet, data) {
     gridExpand=TRUE,stack=TRUE)
   long <- which(grepl("^vsechny_prekryvy|_nazvy_a_plochy|^OOP_souhrn$|^OOP_DRUSOP$|^OOP_pouze_|^DRUSOP_nazev$|^hodnota$|^zdroj_a_stazeni$|^prekryv_nazev$",puvodni_nazvy))
   if (length(long)) openxlsx::setColWidths(book,sheet,cols=long,widths=49)
-  # EXCEL: format konkretni bunky odpovida skutecne zaokrouhlene hodnote.
-  # Pro cela cisla vzdy "0", nikdy "0.###"; pro 1,111 format "0.000".
-  # Grupujeme radky podle shodneho poctu desetinnych mist, nikoli
-  # zvlastni addStyle pro kazdou bunku – zbytecna rezie u plne CR.
+  # EXCEL: stejné 4 platné číslice jako v R a ve webu.
+  # Styly číslic se vytvářejí předem pro kombinace formátu a barvy a následně
+  # se APLIKUJÍ BEZ SKLÁDÁNÍ. Stack=TRUE nad statisíci buněk byl drahý.
+  # U kategoriových sloupců zachováme stejnou barvu i v číselných buňkách.
+  barva_sloupce <- rep("",nc)
+  if (sheet=="Souhrn_po_uzemich") for (ct in names(barvy_kategorii)) {
+    x <- which(puvodni_nazvy==paste0(ct,"_pocet"))
+    y <- which(puvodni_nazvy==paste0(ct,"_prekryv_pct"))
+    if (length(x)==1L && length(y)==1L && y>=x)
+      barva_sloupce[x:y] <- paste0("#",barvy_kategorii[[ct]])
+  }
   if (nr && length(numeric_cols)) {
     numeric_formats <- list()
     for (ci in numeric_cols) {
@@ -2891,38 +2912,52 @@ write_sheet <- function(sheet, data) {
       for (nd in unique(decimals[!is.na(vals)])) {
         idx <- which(!is.na(vals) & decimals==nd)
         if (!length(idx)) next
-        k <- as.character(nd)
-        if (is.null(numeric_formats[[k]])) numeric_formats[[k]] <-
-          openxlsx::createStyle(numFmt=if (nd==0L) "0" else paste0("0.",strrep("0",nd)))
+        k <- paste0(nd,"_",barva_sloupce[ci])
+        if (is.null(numeric_formats[[k]])) {
+          args <- list(numFmt=if (nd==0L) "0" else paste0("0.",strrep("0",nd)))
+          if (nzchar(barva_sloupce[ci])) args$fgFill <- barva_sloupce[ci]
+          numeric_formats[[k]] <- do.call(openxlsx::createStyle,args)
+        }
         openxlsx::addStyle(book,sheet,style=numeric_formats[[k]],
-          rows=idx+1L, cols=ci, gridExpand=TRUE,stack=TRUE)
+          rows=idx+1L, cols=ci, gridExpand=FALSE,stack=FALSE)
       }
     }
   }
-  # Samostatný odkaz pro KAŽDÉ překrývající se území: na detailním a
-  # odkazovém listu má jeden průnik vlastní řádek (Excel nepodporuje více
-  # nezávislých klikacích odkazů uvnitř jedné textové buňky).
-  if (length(prekryv_linky) && "prekryv_nazev" %in% puvodni_nazvy) {
-    ci <- match("prekryv_nazev", puvodni_nazvy)
-    platne <- which(grepl("^https://drusop\\.aopk\\.gov\\.cz(?:/|$)", prekryv_linky, perl=TRUE))
-    for (row in platne) {
-      openxlsx::writeFormula(book, sheet,
-        x=paste0('HYPERLINK("', gsub('"', '""', prekryv_linky[row], fixed=TRUE),
-                 '","', gsub('"', '""', prekryv_nazvy[row], fixed=TRUE), '")'),
-        startCol=ci, startRow=row+1L)
+  message("XLSX: ", sheet, " – hotové styly (",
+          round(proc.time()[["elapsed"]]-cas_list,1), " s)")
+  # Dávkový zápis HYPERLINK vzorců: jeden zápis na SOUVISLÝ ÚSEK řádků,
+  # nikoli desetitisíce samostatných volání writeFormula(). Prázdné URL
+  # zůstávají obyčejným textem z writeData(); kontrolujeme povolenou doménu.
+  zapis_hyperlinky <- function(ci, url, popisek) {
+    if (!length(url) || !length(popisek)) return(invisible(0L))
+    ok <- which(!is.na(url) & !is.na(popisek) & nzchar(popisek) &
+                grepl("^https://drusop\\.aopk\\.gov\\.cz(?:/|$)",url,perl=TRUE))
+    if (!length(ok)) return(invisible(0L))
+    vzorec <- paste0('HYPERLINK("',gsub('"','""',url[ok],fixed=TRUE),
+                     '","',gsub('"','""',popisek[ok],fixed=TRUE),'")')
+    # Rozdělíme indexy na souvislé úseky, aby nevznikaly hyperlinky v řádcích
+    # bez URL (např. vojenské újezdy). Maximálně 2000 vzorců v jedné dávce.
+    deleni <- c(1L,which(diff(ok)!=1L)+1L)
+    konec <- c(deleni[-1L]-1L,length(ok))
+    davky <- 0L
+    for (j in seq_along(deleni)) {
+      usek <- seq.int(deleni[j],konec[j])
+      for (od in seq.int(1L,length(usek),by=2000L)) {
+        ix <- usek[od:min(length(usek),od+1999L)]
+        openxlsx::writeFormula(book,sheet,x=vzorec[ix],startCol=ci,
+                              startRow=ok[ix[1L]]+1L)
+        davky <- davky + 1L
+      }
     }
+    message("XLSX: ",sheet," – ",length(ok)," odkazů v ",davky," dávkách")
+    invisible(length(ok))
   }
-  # První sloupec s kódem má skutečný hyperlink a viditelným textem zůstává kód.
-  if ("kod" %in% puvodni_nazvy) {
-    ci <- match("kod", puvodni_nazvy)
-    for (row in which(grepl("^https://drusop\\.aopk\\.gov\\.cz/", kod_linky))) {
-      openxlsx::writeFormula(book, sheet,
-        x=paste0('HYPERLINK("', gsub('"', '""', kod_linky[row], fixed=TRUE),
-                 '","', gsub('"', '""', kod_zobrazeny[row], fixed=TRUE), '")'),
-        startCol=ci, startRow=row+1L)
-    }
-  }
-
+  if (length(prekryv_linky) && "prekryv_nazev" %in% puvodni_nazvy)
+    zapis_hyperlinky(match("prekryv_nazev",puvodni_nazvy),prekryv_linky,prekryv_nazvy)
+  if ("kod" %in% puvodni_nazvy)
+    zapis_hyperlinky(match("kod",puvodni_nazvy),kod_linky,kod_zobrazeny)
+  message("XLSX: list ",sheet," HOTOVO (",
+          round(proc.time()[["elapsed"]]-cas_list,1)," s)")
 }
 # Souhrny a detail exportujeme bez stareho sloupce podkategorie,
 # protoze kategorie uz samy rozlisuji NPR / NPP / PR / PP a jednotliva OP.
@@ -3023,7 +3058,11 @@ if (mode == "both") {
 out_dir <- dirname(outfile)
 if (!dir.exists(out_dir)) stop("Neexistuje vystupni slozka: ", out_dir)
 tmp_xlsx <- tempfile(pattern="prekryvy_kompletni_", tmpdir=out_dir, fileext=".xlsx")
+cas_ulozeni_xlsx <- proc.time()[["elapsed"]]
+message("XLSX: komprimuji a ukládám celý sešit ...")
 openxlsx::saveWorkbook(book, tmp_xlsx, overwrite=TRUE)
+message("XLSX: saveWorkbook HOTOVO (",
+        round(proc.time()[["elapsed"]]-cas_ulozeni_xlsx,1)," s)")
 if (!file.exists(tmp_xlsx) || file.info(tmp_xlsx)$size < 1000L)
   stop("Neuplny docasny XLSX: vystup se neprepise")
 # Puvodni XLSX se nejdrive odlozi do zalohy, aby slo vratit.
