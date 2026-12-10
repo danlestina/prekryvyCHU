@@ -1,3 +1,12 @@
+## v0.6.5.18 – oprava falešného nesouladu RP v kontrolním testu (10. 12. 2026)
+
+- GitHub Actions dokončil celostátní GIS výpočet a sestavení XLSX za méně než 28 minut, ale publikaci zablokoval následný test RP pro `OP_PR:2127` (ochranné pásmo PR Vápenice).
+- Test chybně porovnával **zaokrouhlené** `RP_AOPK_prekryv_pct` s přesnou hodnotou 100 pomocí `abs(pct-100)>0.01`. Pro zobrazených 99,99 % tak kvůli aritmetice double vycházel rozdíl `0.010000000000005116 > 0.01`, přestože je skutečně nepokrytý podíl pod mezí.
+- Nově se ze samostatného listu `RP_uzemni_obvody` sečtou **přesné** plochy i procentní podíly. S hlavním Excelem se srovnají **po stejném výstupním zaokrouhlení**, nikoli s idealizovanými 100 %. Pokrytí se nadále kontroluje ze součtu přesných detailních podílů, s pouze numerickou tolerancí `1e-8` procentního bodu. Povinná geometrická kontrola během výpočtu (`rp_aopk_prehled`, včetně limitu absolutní mezery) zůstává beze změny.
+- Přidán regresní případ pro 99,99 % a podrobnější diagnostické hlášení při skutečném nesouladu (počet, plocha, přesné i zobrazené procento a mezera).
+- **Bez změny** geometrie, pravidel OOP, podkladů, webového zobrazení a výpočtu RP. Terminologické a tabulkové úpravy zůstávají na další funkční verzi.
+- Oprava vyžaduje místní R test a úplný workflow na GitHubu; v prostředí tvorby ZIPu není instalovaný R.
+
 ## v0.6.5.17 – optimalizace tvorby XLSX a měření času (10. 12. 2026)
 
 - Analýza běhu 9. 12. 2026: geometrie 6 min 44 s, OOP/RP 23 min 25 s, krok XLSX přes 5 h 26 min a následné ukončení limitem GitHub Actions. Hlášení „Ukládám XLSX“ zahrnovalo i *sestavování* jednotlivých listů, nikoli jen finální `saveWorkbook()`.

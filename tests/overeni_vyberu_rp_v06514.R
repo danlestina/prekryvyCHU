@@ -2,9 +2,24 @@
 # v0.6.5.15: Geograficke obvody RP AOPK na CELEM uzemi CR.
 # Soubor historicky pojmenovan v06514; jeho obsah testuje nove pravidlo.
 source('lib/rp_aopk_prehled.R',encoding='UTF-8')
+source('lib/formatovani_cisel.R',encoding='UTF-8')
 expect_error <- function(expr) {
   e <- tryCatch({force(expr);NULL},error=function(e)e)
   stopifnot(inherits(e,'error'))
+}
+# Souhrn srovnavame se zaokrouhlenym souctem PRESNYCH detailnich hodnot.
+# Limit nepokryte plochy se testuje zvlast z presnych podilu, nikoliv ze
+# zaokrouhlenych 99,99 %. Vlastni geometricky vypocet ma prisnejsi
+# kontrolu plochy v m2 i procentech (lib/rp_aopk_prehled.R).
+shoda_rp_radku <- function(count, sum_m2, raw_pct,
+                          actual_count, actual_ha, actual_pct) {
+  ocek_ha <- zaokrouhli_4platne(sum_m2/10000)
+  ocek_pct <- zaokrouhli_4platne(raw_pct)
+  pokryti_ok <- is.finite(raw_pct) && raw_pct <= 100+1e-7 &&
+    (100-raw_pct) <= 0.01+1e-8
+  isTRUE(count == actual_count) &&
+    isTRUE(all.equal(as.numeric(actual_ha),ocek_ha)) &&
+    isTRUE(all.equal(as.numeric(actual_pct),ocek_pct)) && pokryti_ok
 }
 # Jeden RP patri i do NP a vojenskeho ujezdu, bez ohledu na OOP.
 fake <- data.frame(klic=c('NPR:1','NPR:1','NP:2','VOJ_UJEZD:3','EVL:4'),
@@ -40,6 +55,19 @@ r_bad <- r[1,,drop=FALSE]
 expect_error(rp_aopk_prehled(rp_aopk_pruniky_sf(c,r_bad),keys,rep(100,4)))
 cat('RP: uzemni obvody pokryvaji NPR, NP, VU i EVL bez filtru OOP; fail-safe OK\n')
 
+# Regrese skutecneho padu OP_PR:2127: realne pokryti 99,994 % se po
+# 4-platnem zaokrouhleni zobrazi jako 99,99 %. Porovnani abs(99.99-100)>0.01
+# kvuli binarni aritmetice chybne vraci TRUE.
+regrese_raw_pct <- 99.994
+regrese_summary_pct <- zaokrouhli_4platne(regrese_raw_pct)
+stopifnot(identical(unname(regrese_summary_pct), 99.99),
+          shoda_rp_radku(1L,9571,regrese_raw_pct,1L,0.9571,99.99),
+          !shoda_rp_radku(1L,9571,regrese_raw_pct,1L,0.9571,99.98),
+          !shoda_rp_radku(1L,9571,99.98,1L,0.9571,99.98),
+          100-regrese_raw_pct < 0.01,
+          abs(99.99-100)>0.01)
+cat('RP: regrese 99,99 % a nezavisleho presneho pokryti OK\n')
+
 # Volitelny audit po uplnem prepocitu: nezavisly detail RP vs hlavni XLSX a web.
 argv <- commandArgs(trailingOnly=TRUE)
 if (length(argv)) {
@@ -47,7 +75,6 @@ if (length(argv)) {
     stop('Pouziti: Rscript tests/overeni_vyberu_rp_v06514.R [XLSX index.html]')
   if (!requireNamespace('openxlsx',quietly=TRUE) || !requireNamespace('jsonlite',quietly=TRUE))
     stop('Pro kontrolu XLSX/HTML je nutny openxlsx a jsonlite')
-  source('lib/formatovani_cisel.R',encoding='UTF-8')
   normalize <- function(df){
     names(df) <- vapply(names(df),function(x)
       if(grepl('\\[[^]]+\\]$',x)) sub('^.*\\[([^]]+)\\]$','\\1',x) else x,character(1))
@@ -68,13 +95,25 @@ if (length(argv)) {
   records <- jsonlite::fromJSON(j,simplifyVector=FALSE)
   lookup <- setNames(records,vapply(records,function(z)paste(z$kategorie,z$kod,sep=':'),character(1)))
   for(i in seq_len(nrow(wide))) {
-    key <- as.character(wide$klic[i]);ii <- idx[[key]]
-    count <- length(ii);sum_m2 <- if(count)sum(det$plocha_m2[ii]) else 0
+    key <- as.character(wide$klic[i]); ii <- idx[[key]]
+    count <- length(ii)
+    # Soucet presnych ploch i podilu Z NEZAVISLEHO DETAILU RP; neporovnavat
+    # zaokrouhlenych 99,99 % proti presne 100 %.
+    sum_m2 <- if(count) sum(as.numeric(det$plocha_m2[ii])) else 0
+    raw_pct <- if(count) sum(as.numeric(det$podil_pct[ii])) else 0
     ha <- zaokrouhli_4platne(sum_m2/10000)
-    if(count != wide$RP_AOPK_pocet[i] ||
-       !isTRUE(all.equal(as.numeric(wide$RP_AOPK_prekryv_ha[i]),ha)) ||
-       abs(as.numeric(wide$RP_AOPK_prekryv_pct[i])-100)>0.01)
-      stop('RP OBVODY: neshoda detailu, souhrnu nebo pokryti u ',key)
+    pct <- zaokrouhli_4platne(raw_pct)
+    actual_ha <- as.numeric(wide$RP_AOPK_prekryv_ha[i])
+    actual_pct <- as.numeric(wide$RP_AOPK_prekryv_pct[i])
+    actual_count <- as.numeric(wide$RP_AOPK_pocet[i])
+    if (!shoda_rp_radku(count,sum_m2,raw_pct,actual_count,actual_ha,actual_pct))
+      stop(sprintf(paste0('RP OBVODY: neshoda u %s: pocet detail/souhrn %s/%s; ',
+                          'plocha detail/souhrn %s/%s ha; ',
+                          'podil presny/zaokrouhleny/souhrn %s/%s/%s %%; ',
+                          'nepokryto %s procentniho bodu'),
+                   key, count, actual_count, signif(ha,10), signif(actual_ha,10),
+                   signif(raw_pct,12), signif(pct,10), signif(actual_pct,10),
+                   signif(100-raw_pct,12)))
     record <- lookup[[key]]; if(is.null(record))stop('Web nema uzemi ',key)
     group <- Filter(function(x)identical(x$typ,'RP_AOPK'),record$skupiny)
     if(length(group)!=1L || length(record$rp_aopk_detaily)!=count ||
